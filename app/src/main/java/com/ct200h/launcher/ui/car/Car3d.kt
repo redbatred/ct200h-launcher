@@ -115,16 +115,17 @@ class Car3d(context: Context, private val surface: TextureView) {
         view.bloomOptions = view.bloomOptions.apply { enabled = true; strength = 0.14f; levels = 5; resolution = 256 }
         // linear tone mapping keeps the blue and green saturated instead of washing out to white
         view.colorGrading = ColorGrading.Builder().toneMapping(ColorGrading.ToneMapping.LINEAR).build(engine).also { owned += it }
-        view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = true }
+        view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = true; sampleCount = 4 }
         // nothing here needs these, and each costs a pass on a small graphics chip
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
         view.setShadowingEnabled(false)
         view.setScreenSpaceRefractionEnabled(false)
         view.renderQuality = view.renderQuality.apply { hdrColorBuffer = View.QualityLevel.LOW }
-        // if the chip cannot keep up, draw at a lower resolution rather than drop frames
+        // if the chip cannot keep up, draw at a slightly lower resolution rather than drop frames;
+        // never far below full, because thin bright edges turn jagged quickly
         view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
-            enabled = true; homogeneousScaling = true; minScale = 0.6f; maxScale = 1f; quality = View.QualityLevel.MEDIUM
+            enabled = true; homogeneousScaling = true; minScale = 0.8f; maxScale = 1f; quality = View.QualityLevel.HIGH
         }
 
         val began = System.nanoTime()

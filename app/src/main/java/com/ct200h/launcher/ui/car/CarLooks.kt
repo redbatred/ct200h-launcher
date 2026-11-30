@@ -28,10 +28,10 @@ internal val ENGINE_COLOUR = Rgb(1.00f, 0.34f, 0.10f)
 internal val FUEL_COLOUR = Rgb(1.00f, 0.62f, 0.14f)
 internal val IDLE = Look(Rgb(0.55f, 0.60f, 0.70f), 0.85f)
 
-private const val BRIGHT = 1.9f
-private const val SOFT = 1.1f
+private const val BRIGHT = 1.2f
+private const val SOFT = 0.95f
 /** Engine heat is a deep orange, a little dimmer than the electric blue so it reads as warm rather than loud. */
-private const val ENGINE_GLOW = 1.7f
+private const val ENGINE_GLOW = 1.15f
 private const val SPEED = 0.8f
 
 internal fun looksFor(drive: Drive): Map<Part, Look> {
