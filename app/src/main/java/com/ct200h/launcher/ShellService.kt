@@ -23,6 +23,11 @@ import android.widget.LinearLayout
 class ShellService : AccessibilityService() {
     private var pill: View? = null
 
+    companion object {
+        /** The app the home screen is showing inside its own frame, if any. */
+        @Volatile var framed: String? = null
+    }
+
     override fun onServiceConnected() {
         val d = resources.displayMetrics.widthPixels / 100f      // the same unit the home screen lays out in
         val box = LinearLayout(this).apply {
@@ -53,7 +58,8 @@ class ShellService : AccessibilityService() {
         // proper counts as "the launcher is in front"
         val screen = event.className?.toString().orEmpty()
         if (pkg == packageName && !screen.endsWith("MainActivity")) return
-        pill?.visibility = if (pkg == packageName) View.GONE else View.VISIBLE
+        // an app shown in a window inside the home screen has the rail beside it, so needs no control
+        pill?.visibility = if (pkg == packageName || pkg == framed) View.GONE else View.VISIBLE
     }
 
     override fun onInterrupt() = Unit

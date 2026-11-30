@@ -8,15 +8,15 @@ import android.net.Uri
 data class Frame(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /**
- * Where the navigation app sits when it is shown inside this home screen: everything between
- * the rail, the line with the date and clock, the right margin and the bottom bar. In the
- * same units the screens are laid out in, a hundredth of the width.
+ * Where the navigation app sits when it is shown inside this home screen: exactly over the
+ * map card, so the music and places cards beside it, the rail and the bottom bar all stay.
+ * In the same units the screens are laid out in, a hundredth of the width.
  */
 internal fun navFrame(width: Int, height: Int): Frame {
     val u = width / 100.0
     return Frame(
-        left = (u * 8.8).toInt(), top = (u * 5.6).toInt(),
-        right = (width - u * 2.6).toInt(), bottom = (height - u * 8.4).toInt(),
+        left = (u * 8.8).toInt(), top = (u * 6.6).toInt(),
+        right = (u * 63.6).toInt(), bottom = (height - u * 8.4).toInt(),
     )
 }
 

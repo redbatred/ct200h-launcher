@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
     private var windowedNav by mutableStateOf<String?>(null)
 
     /** Touching the rail brings this screen forward, which already covers the window; just note that it is away. */
-    private fun hideNav() { windowedNav = null }
+    private fun hideNav() { windowedNav = null; ShellService.framed = null }
 
     /**
      * Touching the bottom bar also brings this screen forward. After the bar has done what was
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openApp(pkg: String): Boolean {
         val opened = appLauncher.open(pkg, frameFor(pkg))
-        if (opened && frameFor(pkg) != null && appLauncher.windowsAllowed()) windowedNav = pkg
+        if (opened && frameFor(pkg) != null && appLauncher.windowsAllowed()) { windowedNav = pkg; ShellService.framed = pkg }
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -492,7 +492,7 @@ class MainActivity : ComponentActivity() {
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
-        else if (appLauncher.windowsAllowed()) windowedNav = nav
+        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav }
     }
 
     private val clockReceiver = object : BroadcastReceiver() {

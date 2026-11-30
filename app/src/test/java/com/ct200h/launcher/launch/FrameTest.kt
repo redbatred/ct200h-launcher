@@ -8,8 +8,8 @@ class FrameTest {
     private val f = navFrame(width = 2000, height = 1200)
 
     @Test fun theFrameLeavesTheRailFree() = assertEquals(176, f.left)
-    @Test fun theFrameLeavesTheDateAndClockFree() = assertEquals(112, f.top)
-    @Test fun theFrameStopsAtTheRightMargin() = assertEquals(1948, f.right)
+    @Test fun theFrameLeavesTheDateAndClockFree() = assertEquals(132, f.top)
+    @Test fun theFrameCoversOnlyTheMapCardSoMusicAndPlacesStay() = assertEquals(1272, f.right)
     @Test fun theFrameStopsAboveTheBottomBar() = assertEquals(1032, f.bottom)
     @Test fun theFrameScalesWithTheScreen() {
         val small = navFrame(1000, 600)

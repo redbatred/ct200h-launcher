@@ -114,7 +114,7 @@ accounts in the unit's settings, run the command, then sign in again.
 ## Google Maps inside the home screen (optional)
 
 With this switched on, "Where to?" and the Home and Work buttons show Google Maps inside
-this home screen, between its rail and its bottom bar, instead of full screen. Run once
+this home screen, in place of its own map, with the music and places cards still beside it. Run once
 over USB, then restart the unit:
 
 ```bash
@@ -128,3 +128,6 @@ adb shell settings put global force_resizable_activities 1
 Tap anything on the rail to put Maps away; it keeps running, so directions carry on.
 If the unit ignores this, Maps simply opens full screen as before. To switch it off, run
 the same two commands with 0 in place of 1.
+
+To make Maps dark to match: in Google Maps tap your profile picture, then Settings, Theme,
+and choose "Always in dark theme". This is a setting inside Maps and has to be done there.
