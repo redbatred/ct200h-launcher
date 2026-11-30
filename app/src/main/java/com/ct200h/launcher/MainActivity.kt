@@ -245,6 +245,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // lay this screen out over the whole display whatever Android's bars are doing, so nothing
+        // shifts when another app (Maps in its frame) has the focus and the bars come back
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.setOnApplyWindowInsetsListener { view, insets ->
+            // Android's bars are never given room here: report them as taking none, keep the keyboard's
+            val bare = android.view.WindowInsets.Builder(insets)
+                .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.NONE)
+                .setInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.NONE)
+                .build()
+            view.onApplyWindowInsets(bare)
+        }
         hideSystemBars()
         lifecycleScope.launch { prefs.settings.collect { settings = it; settingsLoaded = true } }
         setContent {

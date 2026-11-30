@@ -22,6 +22,7 @@ import android.widget.LinearLayout
  */
 class ShellService : AccessibilityService() {
     private var pill: View? = null
+    private var corners: View? = null
 
     companion object {
         /** The app the home screen is showing inside its own frame, if any. */
@@ -45,6 +46,21 @@ class ShellService : AccessibilityService() {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.START or Gravity.BOTTOM; x = (d * 0.8f).toInt(); y = (d * 1.6f).toInt() }
         box.visibility = View.GONE
+
+        // an app shown inside the home screen has a square window; these four black pieces sit on
+        // its corners so it has the same rounded shape as the home screen's own cards
+        val bounds = if (android.os.Build.VERSION.SDK_INT >= 30) getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+            else android.graphics.Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        val frame = com.ct200h.launcher.launch.navFrame(bounds.width(), bounds.height())
+        val mask = Corners(this, radius = bounds.width() / 100f * 2f).apply { visibility = View.GONE }
+        val maskParams = WindowManager.LayoutParams(
+            frame.right - frame.left, frame.bottom - frame.top,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.START or Gravity.TOP; x = frame.left; y = frame.top }
+        runCatching { getSystemService(WindowManager::class.java).addView(mask, maskParams); corners = mask }
         try { getSystemService(WindowManager::class.java).addView(box, params); pill = box}
         catch (problem: Throwable) { android.util.Log.e("Shell", "control could not be added", problem) }
     }
@@ -60,6 +76,7 @@ class ShellService : AccessibilityService() {
         if (pkg == packageName && !screen.endsWith("MainActivity")) return
         // an app shown in a window inside the home screen has the rail beside it, so needs no control
         pill?.visibility = if (pkg == packageName || pkg == framed) View.GONE else View.VISIBLE
+        corners?.visibility = if (pkg == framed) View.VISIBLE else View.GONE
     }
 
     override fun onInterrupt() = Unit
@@ -67,11 +84,26 @@ class ShellService : AccessibilityService() {
     override fun onDestroy() {
         pill?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
         pill = null
+        corners?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
+        corners = null
         super.onDestroy()
     }
 
     private fun goHome() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }
+
+    /** Fills everything outside a rounded rectangle with the home screen's black. */
+    private class Corners(context: Context, private val radius: Float) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() }
+        override fun onDraw(canvas: Canvas) {
+            val p = Path().apply {
+                fillType = Path.FillType.EVEN_ODD
+                addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
+                addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
+            }
+            canvas.drawPath(p, paint)
+        }
     }
 
     /** A thin white line drawing of a house or a back arrow, matching the home screen's icons. */
