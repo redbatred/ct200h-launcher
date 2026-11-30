@@ -23,7 +23,13 @@ import com.ct200h.launcher.ui.Intro
 import com.ct200h.launcher.ui.home.plainClick
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +111,21 @@ class MainActivity : ComponentActivity() {
     private val speedLimit by lazy { com.ct200h.launcher.status.SpeedLimitRepository(lifecycleScope) }
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
+    private var panelOpen by mutableStateOf(false)
+    /** A brightness the driver set by hand in the panel; null follows day and night. */
+    private var handBrightness by mutableStateOf<Float?>(null)
+    private fun volumeTo(share: Float) {
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        runCatching { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (share * max).toInt(), 0) }
+        readVolume()
+    }
+    /** As the unit's owner, switch off Android's own pull-down so only this interface shows. */
+    private fun ownTheBars() {
+        val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
+        if (dpm.isDeviceOwnerApp(packageName)) runCatching {
+            dpm.setStatusBarDisabled(android.content.ComponentName(this, AdminReceiver::class.java), true)
+        }
+    }
     private fun readVolume() {
         val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         volume = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max
@@ -132,11 +153,11 @@ class MainActivity : ComponentActivity() {
             // dim the screen after dusk, by the sun's position where the car is
             androidx.compose.runtime.LaunchedEffect(fix?.let { (it.lat * 10).toInt() to (it.lon * 10).toInt() }, clockMs / 600_000) {
                 val at = fix ?: return@LaunchedEffect
-                val level = com.ct200h.launcher.status.brightnessFor(com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
+                val level = handBrightness ?: com.ct200h.launcher.status.brightnessFor(com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
                 if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
-            BackHandler { if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
+            BackHandler { if (panelOpen) panelOpen = false else if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
                 val notice = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null
                 CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title) {
@@ -222,6 +243,31 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { pendingPick = null; openAfterPick = true },
                             )
                         }
+                    }
+                    // a strip along the top opens the panel: tap it, or drag down from it
+                    if (settingsLoaded && settings.setupDone && !panelOpen) Box(
+                        Modifier.fillMaxWidth().padding(start = com.ct200h.launcher.ui.theme.u(8f)).height(com.ct200h.launcher.ui.theme.u(4.5f))
+                            .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 6f) panelOpen = true } }
+                            .pointerInput(Unit) { detectTapGestures { panelOpen = true } },
+                    )
+                    androidx.compose.animation.AnimatedVisibility(
+                        panelOpen,
+                        enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { -it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(200)) { -it / 3 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+                    ) {
+                        com.ct200h.launcher.ui.QuickPanel(
+                            brightness = handBrightness ?: 1f,
+                            onBrightness = { v -> handBrightness = v.coerceAtLeast(0.05f); window.attributes = window.attributes.apply { screenBrightness = v.coerceAtLeast(0.05f) } },
+                            volume = volume, onVolume = ::volumeTo,
+                            shortcuts = listOf(
+                                com.ct200h.launcher.ui.Shortcut("Wi-Fi") { appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Bluetooth") { appLauncher.openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Sound") { appLauncher.openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Auto brightness") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
+                            ),
+                            onClose = { panelOpen = false },
+                        )
                     }
                     if (!introDone) Intro(onDone = { introDone = true; introPlayed = true })
                     // build the 3D car once the home screen has settled, so the Car screen opens at once
@@ -353,6 +399,8 @@ class MainActivity : ComponentActivity() {
         location.start()
         nowPlaying.refresh()
         tickClock()
+        ownTheBars()
+        readVolume()
         resumes++
     }
 
