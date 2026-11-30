@@ -10,6 +10,7 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,7 +18,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import android.view.TextureView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearEasing
@@ -66,15 +72,75 @@ private fun Tint.color(): Color = when (this) {
 }
 
 /**
- * The car as a see-through render on black. The engine, motor and hybrid battery are lit
- * according to where power is going, the lit parts breathe slowly, and light runs along
- * the cable and shafts in the direction the energy is moving.
+ * The car, drawn live in 3D. Dragging sideways spins it freely all the way round, with the
+ * lit parts and running light visible from every side. Left alone it turns back to its
+ * resting angle. If the 3D engine cannot start on this screen, the pictures are shown instead.
+ */
+@Composable
+fun CarRender(drive: Drive, modifier: Modifier = Modifier) {
+    var failed by remember { mutableStateOf(false) }
+    if (failed) { CarPictures(drive, modifier); return }
+
+    val scope = rememberCoroutineScope()
+    val yaw = remember { Animatable(HOME_YAW) }
+    var width by remember { mutableStateOf(0f) }
+    var touched by remember { mutableStateOf(0) }
+    var car by remember { mutableStateOf<Car3d?>(null) }
+
+    LaunchedEffect(touched) {
+        if (touched == 0) return@LaunchedEffect
+        delay(8000)
+        yaw.animateTo(yaw.value + shortestTurn(yaw.value, HOME_YAW), tween(1800, easing = FastOutSlowInEasing))
+    }
+    car?.let { it.yaw = yaw.value; it.drive = drive }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, car) {
+        val watcher = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) car?.resume()
+            if (event == Lifecycle.Event.ON_PAUSE) car?.pause()
+        }
+        lifecycle.addObserver(watcher)
+        onDispose { lifecycle.removeObserver(watcher) }
+    }
+
+    val perWidth = 300f
+    Box(
+        modifier.onSizeChanged { width = it.width.toFloat() }.draggable(
+            rememberDraggableState { dx -> scope.launch { yaw.snapTo(yaw.value - dx / width.coerceAtLeast(1f) * perWidth) } },
+            Orientation.Horizontal,
+            onDragStarted = { touched++ },
+            onDragStopped = { velocity ->
+                touched++
+                yaw.animateDecay(-velocity / width.coerceAtLeast(1f) * perWidth, exponentialDecay(frictionMultiplier = 1.6f))
+            },
+        ),
+    ) {
+        AndroidView(
+            factory = { context ->
+                TextureView(context).also { surface ->
+                    val made = Car3d(context, surface)
+                    try { made.start(); car = made } catch (problem: Throwable) {
+                        runCatching { made.stop() }
+                        failed = true
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            onRelease = { car?.let { runCatching { it.stop() } }; car = null },
+        )
+    }
+}
+
+/**
+ * The car as pictures, used when live 3D is not available. The engine, motor and battery
+ * are lit by mode and light runs along the cable at the main angle.
  *
  * Dragging sideways carries the view most of the way round the car. Left alone for a few seconds it
  * glides back to its main angle, which is the only one the moving light is drawn for.
  */
 @Composable
-fun CarRender(drive: Drive, modifier: Modifier = Modifier) {
+private fun CarPictures(drive: Drive, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val frames = remember { TurntableFrames(context) }
     val scope = rememberCoroutineScope()

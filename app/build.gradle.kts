@@ -22,6 +22,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        // the head unit is ARM; leaving out PC builds of the 3D engine keeps the file small
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -67,5 +69,7 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
     implementation(libs.maplibre)
+    implementation(libs.filament)
+    implementation(libs.filament.gltfio)
     testImplementation(libs.junit)
 }

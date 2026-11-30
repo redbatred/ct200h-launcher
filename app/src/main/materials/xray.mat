@@ -1,0 +1,35 @@
+material {
+    name : xray,
+    shadingModel : unlit,
+    blending : add,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    flipUV : false,
+    requires : [ uv0, tangents ],
+    variables : [ vnormal ],
+    parameters : [
+        { type : sampler2d, name : paint },
+        { type : float3, name : tint },
+        { type : float, name : rim },
+        { type : float, name : fill }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.vnormal.xyz = material.worldNormal;
+    }
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 n = normalize(variable_vnormal.xyz);
+        float facing = abs(dot(n, getWorldViewVector()));
+        float edge = pow(1.0 - facing, 2.4);
+        vec3 paintColor = texture(materialParams_paint, getUV0()).rgb;
+        float detail = dot(paintColor, vec3(0.333));
+        // dark painted details (glass, grille, tyres) stay dark so the shape reads
+        float light = materialParams.rim * edge * (0.35 + 0.65 * detail) + materialParams.fill * detail;
+        material.baseColor = vec4(materialParams.tint * light, 0.0);
+    }
+}

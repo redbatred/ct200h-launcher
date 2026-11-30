@@ -9,6 +9,7 @@ serializationJson = "1.7.3"
 coroutines = "1.9.0"
 junit = "4.13.2"
 maplibre = "13.8.0"
+filament = "1.57.1"
 
 [libraries]
 maplibre = { group = "org.maplibre.gl", name = "android-sdk", version.ref = "maplibre" }
@@ -22,6 +23,9 @@ datastore-preferences = { group = "androidx.datastore", name = "datastore-prefer
 serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serializationJson" }
 coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+filament = { group = "com.google.android.filament", name = "filament-android", version.ref = "filament" }
+filament-gltfio = { group = "com.google.android.filament", name = "gltfio-android", version.ref = "filament" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
