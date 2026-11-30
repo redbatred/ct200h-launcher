@@ -36,6 +36,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ct200h.launcher.apps.AppsRepository
 import com.ct200h.launcher.apps.visibleApps
+import com.ct200h.launcher.car.CarRepository
+import com.ct200h.launcher.car.ObdLink
+import com.ct200h.launcher.ui.car.CarScreen
+import kotlinx.coroutines.flow.map
 import com.ct200h.launcher.data.Place
 import com.ct200h.launcher.data.Prefs
 import com.ct200h.launcher.data.Settings
@@ -88,6 +92,15 @@ class MainActivity : ComponentActivity() {
     private val weather by lazy { WeatherRepository(location.fix, lifecycleScope) }
     private val nowPlaying by lazy { NowPlayingRepository(applicationContext) }
     private val connectivity by lazy { Connectivity(applicationContext) }
+    private val obd by lazy { ObdLink(applicationContext) }
+    private val car by lazy {
+        CarRepository(
+            link = obd,
+            plugAddress = prefs.settings.map { it.plugAddress },
+            gpsSpeedKmh = { location.fix.value?.speedKmh },
+            scope = lifecycleScope,
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,6 +114,7 @@ class MainActivity : ComponentActivity() {
             val now by nowPlaying.state.collectAsStateWithLifecycle()
             val art by nowPlaying.artwork.collectAsStateWithLifecycle()
             val online by connectivity.online.collectAsStateWithLifecycle()
+            val carState by car.state.collectAsStateWithLifecycle()
             BackHandler { if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
@@ -142,7 +156,14 @@ class MainActivity : ComponentActivity() {
                             val shown = remember { mutableStateOf(screen) }
                             if (screen != Screen.HOME) shown.value = screen
                             Box(Modifier.fillMaxSize().background(Palette.Background).plainClick("Screen") { }) {
-                                if (shown.value == Screen.APPS) AppsScreen(
+                                if (shown.value == Screen.CAR) CarScreen(
+                                    date = formatDate(clock.toLocalDate()),
+                                    temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
+                                    time = formatTime(clock.toLocalTime()),
+                                    state = carState,
+                                    onResetTrip = car::resetTrip,
+                                )
+                                else if (shown.value == Screen.APPS) AppsScreen(
                                     apps = visibleApps(allApps, settings.hidden, packageName),
                                     iconFor = appsRepo::icon,
                                     onOpen = { appLauncher.open(it) },
@@ -153,6 +174,7 @@ class MainActivity : ComponentActivity() {
                                     labelFor = appsRepo::label,
                                     mediaAccess = remember(resumes) { nowPlaying.hasAccess() },
                                     locationAllowed = remember(resumes) { location.hasPermission() },
+                                    resumes = resumes,
                                     version = BuildConfig.VERSION_NAME,
                                     focusAddress = focusAddress,
                                     actions = settingsActions,
@@ -185,6 +207,11 @@ class MainActivity : ComponentActivity() {
             requestLocation = ::requestLocation,
             openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
             openAndroidSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_SETTINGS) },
+            pairedPlugs = obd::pairedPlugs,
+            bluetoothAllowed = obd::hasPermission,
+            requestBluetooth = { bluetoothRequest.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+            choosePlug = { plug -> lifecycleScope.launch { prefs.setPlug(plug.address, plug.name) } },
+            openBluetoothSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
         )
     }
 
@@ -197,6 +224,9 @@ class MainActivity : ComponentActivity() {
             savePlace = settingsActions.savePlace,
         )
     }
+
+    private val bluetoothRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { resumes++ }
 
     private val locationRequest =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -220,6 +250,7 @@ class MainActivity : ComponentActivity() {
         pendingPick = null
         when (item) {
             RailItem.HOME -> { if (screen == Screen.HOME) mapExpanded = false; screen = Screen.HOME }
+            RailItem.CAR -> screen = Screen.CAR
             RailItem.APPS -> screen = Screen.APPS
             RailItem.SETTINGS -> { focusAddress = null; screen = Screen.SETTINGS }
             RailItem.MUSIC -> openMusic()

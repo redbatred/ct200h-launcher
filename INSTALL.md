@@ -38,6 +38,15 @@ The music card needs "notification access". Setup opens that setting for you. If
 adb shell cmd notification allow_listener com.ct200h.launcher/com.ct200h.launcher.media.MediaListenerService
 ```
 
+## Connecting the OBD plug
+
+1. Plug it into the socket under the dashboard, near your left knee, and switch the car on.
+2. On the screen, open Android settings, then Bluetooth, and pair with the plug. If it asks for a code, try 1234 or 0000.
+3. In CT200h, open settings (bottom icon on the left), tap OBD plug, allow Bluetooth if asked, and choose the plug.
+4. Open the Car icon. It says "Looking for the car" for a few seconds, then shows the battery, fuel and energy flow.
+
+Whatever your car does not report shows as "--". The energy flow is worked out from engine speed and road speed, so it is an estimate.
+
 ## What needs internet
 
 The map and the outside temperature need the hotspot. Without it the screen still works: the clock, music controls, apps and one tap navigation buttons stay available, and the map area says "Map needs internet".

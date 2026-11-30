@@ -21,6 +21,8 @@ data class Settings(
     val work: Place = Place("Work", ""),
     val hidden: Set<String> = emptySet(),
     val setupDone: Boolean = false,
+    val plugAddress: String? = null,
+    val plugName: String? = null,
 )
 
 private val Context.store by preferencesDataStore("launcher")
@@ -32,6 +34,8 @@ class Prefs(private val context: Context) {
     private val workKey = stringPreferencesKey("work_address")
     private val hiddenKey = stringSetPreferencesKey("hidden")
     private val setupKey = booleanPreferencesKey("setup_done")
+    private val plugAddressKey = stringPreferencesKey("plug_address")
+    private val plugNameKey = stringPreferencesKey("plug_name")
 
     val settings: Flow<Settings> = context.store.data
         .catch { emit(emptyPreferences()) }
@@ -45,6 +49,8 @@ class Prefs(private val context: Context) {
                 work = Place("Work", p[workKey].orEmpty()),
                 hidden = p[hiddenKey].orEmpty(),
                 setupDone = p[setupKey] ?: false,
+                plugAddress = p[plugAddressKey],
+                plugName = p[plugNameKey],
             )
         }
 
@@ -61,6 +67,10 @@ class Prefs(private val context: Context) {
             val current = it[hiddenKey].orEmpty()
             it[hiddenKey] = if (hidden) current + pkg else current - pkg
         }
+    }
+
+    suspend fun setPlug(address: String, name: String) {
+        context.store.edit { it[plugAddressKey] = address; it[plugNameKey] = name }
     }
 
     suspend fun setSetupDone() {

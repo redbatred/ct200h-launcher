@@ -11,7 +11,7 @@ import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class Fix(val lat: Double, val lon: Double, val bearing: Float?)
+data class Fix(val lat: Double, val lon: Double, val bearing: Float?, val speedKmh: Double? = null)
 
 /** The car's position from the unit's own GPS. Uses no Google services. */
 class LocationRepository(private val context: Context) {
@@ -62,6 +62,7 @@ class LocationRepository(private val context: Context) {
             lat = location.latitude,
             lon = location.longitude,
             bearing = if (location.hasBearing()) location.bearing else _fix.value?.bearing,
+            speedKmh = if (location.hasSpeed()) location.speed * 3.6 else null,
         )
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.ct200h.launcher.car.Plug
 import com.ct200h.launcher.data.Settings
 import com.ct200h.launcher.launch.Slot
 import com.ct200h.launcher.ui.home.plainClick
@@ -53,6 +54,11 @@ class SettingsActions(
     val requestLocation: () -> Unit,
     val openHomeSettings: () -> Boolean,
     val openAndroidSettings: () -> Boolean,
+    val pairedPlugs: () -> List<Plug>,
+    val bluetoothAllowed: () -> Boolean,
+    val requestBluetooth: () -> Unit,
+    val choosePlug: (Plug) -> Unit,
+    val openBluetoothSettings: () -> Boolean,
 )
 
 private const val MISSING = "This unit does not offer this setting"
@@ -68,6 +74,7 @@ fun SettingsScreen(
     labelFor: (String) -> String?,
     mediaAccess: Boolean,
     locationAllowed: Boolean,
+    resumes: Int,
     version: String,
     focusAddress: Boolean?,
     actions: SettingsActions,
@@ -95,6 +102,25 @@ fun SettingsScreen(
             AddressRow("Work address", settings.work.address, editing == false,
                 onEdit = { editing = false },
                 onSave = { actions.savePlace(false, it); editing = null })
+        }
+
+        Heading("Car")
+        var choosingPlug by remember { mutableStateOf(false) }
+        Row_("OBD plug", settings.plugName ?: "Not chosen") {
+            if (!actions.bluetoothAllowed()) actions.requestBluetooth() else choosingPlug = !choosingPlug
+        }
+        if (choosingPlug) {
+            val plugs = remember(resumes) { actions.pairedPlugs() }
+            plugs.forEach { plug ->
+                Row_("    " + plug.name, if (plug.address == settings.plugAddress) "Chosen" else "Choose") {
+                    actions.choosePlug(plug)
+                    choosingPlug = false
+                }
+            }
+            Row_(
+                if (plugs.isEmpty()) "    No paired Bluetooth devices yet" else "    Pair another plug",
+                "Open Bluetooth settings",
+            ) { notice = if (actions.openBluetoothSettings()) null else MISSING }
         }
 
         Heading("Hidden apps")

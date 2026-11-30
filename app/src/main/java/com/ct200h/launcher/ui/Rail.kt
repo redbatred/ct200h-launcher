@@ -28,10 +28,10 @@ import androidx.compose.ui.semantics.semantics
 import com.ct200h.launcher.ui.theme.Palette
 import com.ct200h.launcher.ui.theme.u
 
-enum class Screen { HOME, APPS, SETTINGS }
+enum class Screen { HOME, CAR, APPS, SETTINGS }
 
 enum class RailItem(val label: String) {
-    HOME("Home"), MUSIC("Music"), PHONE("Phone"), CAMERA("Camera"), APPS("Apps"), SETTINGS("Settings")
+    HOME("Home"), MUSIC("Music"), PHONE("Phone"), CAMERA("Camera"), CAR("Car"), APPS("Apps"), SETTINGS("Settings")
 }
 
 private fun RailItem.icon(): ImageVector = when (this) {
@@ -39,12 +39,14 @@ private fun RailItem.icon(): ImageVector = when (this) {
     RailItem.MUSIC -> AppIcons.Music
     RailItem.PHONE -> AppIcons.Phone
     RailItem.CAMERA -> AppIcons.Camera
+    RailItem.CAR -> AppIcons.Car
     RailItem.APPS -> AppIcons.Apps
     RailItem.SETTINGS -> AppIcons.Settings
 }
 
 private fun RailItem.isCurrent(screen: Screen) = when (this) {
     RailItem.HOME -> screen == Screen.HOME
+    RailItem.CAR -> screen == Screen.CAR
     RailItem.APPS -> screen == Screen.APPS
     RailItem.SETTINGS -> screen == Screen.SETTINGS
     else -> false

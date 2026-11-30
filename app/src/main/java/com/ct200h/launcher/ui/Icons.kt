@@ -16,6 +16,10 @@ object AppIcons {
         "M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"
     )
     val Camera = stroked(rect(3f, 7f, 13f, 10f, 2f), "M16 10.5l5-3v9l-5-3z")
+    val Car = stroked(
+        "M2.5 16v-2.5l2.2-4.6A1.6 1.6 0 0 1 6.1 8h8.3a1.6 1.6 0 0 1 1.3.7l2.4 3.3 2.5.6a1.2 1.2 0 0 1 .9 1.2V16h-1.5",
+        "M8.9 16h5.7M4.7 16H2.5", circle(6.8f, 16f, 1.9f), circle(16.7f, 16f, 1.9f),
+    )
     val Apps = stroked(
         rect(4f, 4f, 6f, 6f, 1.5f), rect(14f, 4f, 6f, 6f, 1.5f),
         rect(4f, 14f, 6f, 6f, 1.5f), rect(14f, 14f, 6f, 6f, 1.5f),
