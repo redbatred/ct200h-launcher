@@ -31,7 +31,7 @@ import com.ct200h.launcher.ui.theme.Palette
 import com.ct200h.launcher.ui.theme.u
 
 /** One shortcut in the panel. */
-class Shortcut(val name: String, val onOpen: () -> Unit)
+class Shortcut(val name: String, val keepOpen: Boolean = false, val onOpen: () -> Unit)
 
 /**
  * The panel that drops from the top: screen brightness, volume, and the unit's own
@@ -79,7 +79,7 @@ fun QuickPanel(
                 shortcuts.forEach { s ->
                     Box(
                         Modifier.weight(1f).height(u(6.4f)).clip(RoundedCornerShape(u(1.4f))).background(Palette.RailActive)
-                            .plainClick(s.name) { s.onOpen(); onClose() },
+                            .plainClick(s.name) { s.onOpen(); if (!s.keepOpen) onClose() },
                         contentAlignment = Alignment.Center,
                     ) { Label(s.name, 1.5f, Palette.TextPrimary, FontWeight.Medium, maxLines = 1) }
                 }

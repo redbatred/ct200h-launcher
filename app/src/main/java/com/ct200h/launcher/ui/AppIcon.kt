@@ -22,6 +22,16 @@ import com.ct200h.launcher.ui.theme.Palette
 /** Drawn icons are kept so screens open instantly after the first time. */
 private val iconCache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
 
+/**
+ * Prepares every app's icon ahead of time, off the main thread, so the Apps screen and the
+ * choosers open with all their icons already there instead of drawing them one by one.
+ */
+suspend fun warmIcons(packages: List<String>, iconFor: (String) -> Drawable?) = withContext(Dispatchers.Default) {
+    for (pkg in packages) if (!iconCache.containsKey(pkg)) {
+        try { iconFor(pkg)?.toBitmap(192, 192)?.asImageBitmap()?.also { it.prepareToDraw(); iconCache[pkg] = it } } catch (e: Exception) { }
+    }
+}
+
 /** An app's own icon, clipped to the launcher's rounded square. */
 @Composable
 fun AppIcon(pkg: String, iconFor: (String) -> Drawable?, size: Dp, modifier: Modifier = Modifier) {

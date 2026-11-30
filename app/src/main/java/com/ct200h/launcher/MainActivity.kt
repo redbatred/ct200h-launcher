@@ -127,6 +127,28 @@ class MainActivity : ComponentActivity() {
         runCatching { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (share * max).toInt(), 0) }
         readVolume()
     }
+    private var wifiOn by mutableStateOf(false)
+    private var bluetoothOn by mutableStateOf(false)
+    private val wifi by lazy { applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) }
+    private val bluetooth by lazy { getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter }
+    private fun readRadios() {
+        wifiOn = runCatching { wifi.isWifiEnabled }.getOrDefault(false)
+        bluetoothOn = runCatching { bluetooth?.isEnabled == true }.getOrDefault(false)
+    }
+    /** Only the unit's owner may switch these from an app; otherwise the system's own screen opens. */
+    @Suppress("DEPRECATION")
+    private fun toggleWifi() {
+        val done = isOwner && runCatching { wifi.setWifiEnabled(!wifiOn) }.getOrDefault(false)
+        if (!done) appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
+        lifecycleScope.launch { repeat(4) { kotlinx.coroutines.delay(800); readRadios() } }
+    }
+    @Suppress("DEPRECATION", "MissingPermission")
+    private fun toggleBluetooth() {
+        val done = isOwner && runCatching { if (bluetoothOn) bluetooth!!.disable() else bluetooth!!.enable() }.getOrDefault(false)
+        if (!done) appLauncher.openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+        lifecycleScope.launch { repeat(4) { kotlinx.coroutines.delay(800); readRadios() } }
+    }
+
     private val isOwner: Boolean
         get() = getSystemService(android.app.admin.DevicePolicyManager::class.java)?.isDeviceOwnerApp(packageName) == true
 
@@ -141,6 +163,9 @@ class MainActivity : ComponentActivity() {
         val admin = android.content.ComponentName(this, AdminReceiver::class.java)
         runCatching {
             dpm.setStatusBarDisabled(admin, true)
+            if (android.os.Build.VERSION.SDK_INT >= 31) dpm.setPermissionGrantState(
+                admin, packageName, android.Manifest.permission.BLUETOOTH_CONNECT, android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            )
             dpm.setLockTaskPackages(admin, packageManager.getInstalledApplications(0).map { it.packageName }.toTypedArray())
             // on this screen nothing of Android's may appear; see [lendHome] for other apps
             if (android.os.Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, android.app.admin.DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
@@ -220,6 +245,8 @@ class MainActivity : ComponentActivity() {
                 if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            // get the icons ready as soon as the list of apps is known
+            androidx.compose.runtime.LaunchedEffect(allApps.size) { com.ct200h.launcher.ui.warmIcons(allApps.map { it.pkg }, appsRepo::icon) }
             BackHandler { if (panelOpen) panelOpen = false else if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
                 val notice = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null
@@ -324,8 +351,9 @@ class MainActivity : ComponentActivity() {
                             onBrightness = { v -> handBrightness = v.coerceAtLeast(0.05f); window.attributes = window.attributes.apply { screenBrightness = v.coerceAtLeast(0.05f) } },
                             volume = volume, onVolume = ::volumeTo,
                             shortcuts = listOf(
-                                com.ct200h.launcher.ui.Shortcut("Wi-Fi") { appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS) },
-                                com.ct200h.launcher.ui.Shortcut("Bluetooth") { appLauncher.openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut(if (wifiOn) "Wi-Fi on" else "Wi-Fi off", keepOpen = isOwner) { toggleWifi() },
+                                com.ct200h.launcher.ui.Shortcut(if (bluetoothOn) "Bluetooth on" else "Bluetooth off", keepOpen = isOwner) { toggleBluetooth() },
+                                com.ct200h.launcher.ui.Shortcut("Networks") { appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Sound") { appLauncher.openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Auto brightness") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
@@ -479,6 +507,7 @@ class MainActivity : ComponentActivity() {
         ownTheBars()
         hideSystemBars()
         readVolume()
+        readRadios()
         resumes++
     }
 

@@ -79,6 +79,12 @@ adb shell settings put secure enabled_accessibility_services com.ct200h.launcher
 adb shell settings put secure accessibility_enabled 1
 ```
 
+To make Android's own screens (Settings and the like) dark, to sit closer to this home screen:
+
+```bash
+adb shell cmd uimode night yes
+```
+
 Then press Home once, or restart the unit.
 
 What changes:
@@ -88,7 +94,7 @@ What changes:
   what draws the icon strip. It is hidden, not removed.
 - In other apps, a small Home and Back control from this home screen sits at the bottom left.
 - Tap or drag down from the top of this home screen to open its own panel: notifications,
-  recent apps, brightness, volume, Wi-Fi, Bluetooth, sound, display.
+  recent apps, brightness, volume, Wi-Fi and Bluetooth on and off, sound, display.
 - Every installed app still opens as usual.
 
 **Check before driving:** open any app and confirm the Home and Back control is there and
