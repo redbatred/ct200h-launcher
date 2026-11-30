@@ -30,6 +30,8 @@ internal val IDLE = Look(Rgb(0.55f, 0.60f, 0.70f), 0.85f)
 
 private const val BRIGHT = 1.9f
 private const val SOFT = 1.1f
+/** White adds up faster than a colour does, so engine-lit parts glow less. */
+private const val ENGINE_GLOW = 1.05f
 private const val SPEED = 0.8f
 
 internal fun looksFor(drive: Drive): Map<Part, Look> {
@@ -41,7 +43,7 @@ internal fun looksFor(drive: Drive): Map<Part, Look> {
     fun burnFuel() {
         light(FUEL_COLOUR, Part.TANK, power = SOFT)
         run(FUEL_COLOUR, Part.FUEL, 1f)
-        light(ENGINE_COLOUR, Part.ENGINE)
+        light(ENGINE_COLOUR, Part.ENGINE, power = ENGINE_GLOW)
         run(ENGINE_COLOUR, Part.EXHAUST, 1f, SOFT)
     }
     when (drive) {
@@ -55,12 +57,12 @@ internal fun looksFor(drive: Drive): Map<Part, Look> {
         }
         Drive.ENGINE -> {
             burnFuel()
-            light(ENGINE_COLOUR, Part.MOTOR)
-            run(ENGINE_COLOUR, Part.SHAFT, 1f)
+            light(ENGINE_COLOUR, Part.MOTOR, power = ENGINE_GLOW)
+            run(ENGINE_COLOUR, Part.SHAFT, 1f, SOFT)
         }
         Drive.CHARGING -> {
             burnFuel()
-            light(ENGINE_COLOUR, Part.MOTOR)
+            light(ENGINE_COLOUR, Part.MOTOR, power = ENGINE_GLOW)
             light(ELECTRIC_COLOUR, Part.INVERTER, Part.BATTERY)
             run(ELECTRIC_COLOUR, Part.CABLE, -1f)
         }

@@ -36,6 +36,9 @@ import kotlin.math.sin
 
 /** The angle the car rests at: front three quarters, nose to the right. */
 internal const val HOME_YAW = 35f
+/** The battery pack's two ends across the car, in the model's own units. */
+private const val BATTERY_FROM = -0.50f
+private const val BATTERY_TO = 0.50f
 private const val PITCH = 13f
 private const val DISTANCE = 7.2
 private const val LOOK_AT_HEIGHT = 0.62
@@ -230,6 +233,8 @@ class Car3d(context: Context, private val surface: TextureView) {
             val instance = glow.createInstance().also { owned += it }
             instance.setParameter("bands", part.bands)
             instance.setParameter("level", 2f)
+            instance.setParameter("slotMin", if (part == Part.BATTERY) BATTERY_FROM else 0f)
+            instance.setParameter("slotMax", if (part == Part.BATTERY) BATTERY_TO else 1f)
             dress(car, part.node, instance)
             parts[part] = instance
             shown[part] = IDLE
