@@ -128,30 +128,25 @@ class MainActivity : ComponentActivity() {
     /** The bottom bar and the cards need nothing extra: [syncNav] brings the map back after any touch here. */
     private fun keepNav(action: () -> Unit): () -> Unit = action
 
-    private var navLaunchedAt = 0L
+    /** Whether the navigation window is believed to be in front of this screen right now. */
+    private var navFront = false
 
     /**
-     * Where the unit can show apps in a window, Google Maps is the home screen's map. Its window
-     * sits above this screen only while the home screen shows with nothing over it. Any touch on
-     * this screen brings this screen forward and so covers the window; if the home screen is still
-     * what is showing, the window is put straight back. It is never opened for any other screen,
-     * and if one was on its way when the screen changed, this screen is brought forward over it.
+     * Where the unit can show apps in a window, Google Maps is the home screen's map. Its window sits
+     * above this screen while the home screen shows with nothing over it. Touches around it reach this
+     * screen through [ShellService] without moving any window, so nothing here acts on a touch; this
+     * only acts when the answer to "should the map be showing" changes, or when this screen has been
+     * brought forward some other way.
      */
     private fun syncNav() {
         if (!appLauncher.windowsAllowed()) return
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         val want = screen == Screen.HOME && !panelOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
-        if (want) {
-            if (appLauncher.open(nav, frameFor(nav))) {
-                windowedNav = nav; ShellService.framed = nav; mapExpanded = false
-                navLaunchedAt = android.os.SystemClock.elapsedRealtime()
-            }
-        } else {
-            ShellService.framed = null
-            if (android.os.SystemClock.elapsedRealtime() - navLaunchedAt < 1500) {
-                navLaunchedAt = 0L
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
-            }
+        if (want && !navFront) {
+            if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; ShellService.framed = nav; mapExpanded = false }
+        } else if (!want && navFront) {
+            navFront = false
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
         }
     }
 
@@ -159,7 +154,7 @@ class MainActivity : ComponentActivity() {
         val framed = frameFor(pkg) != null && appLauncher.windowsAllowed()
         if (framed) screen = Screen.HOME
         val opened = appLauncher.open(pkg, frameFor(pkg))
-        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navLaunchedAt = android.os.SystemClock.elapsedRealtime() }
+        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navFront = true } else if (opened) navFront = false
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -267,6 +262,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = this
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // lay this screen out over the whole display whatever Android's bars are doing, so nothing
         // shifts when another app (Maps in its frame) has the focus and the bars come back
@@ -302,9 +298,6 @@ class MainActivity : ComponentActivity() {
             // after any change of screen, or any touch that brought this screen forward, settle the map
             androidx.compose.runtime.LaunchedEffect(screen, panelOpen, pendingPick, introDone, settingsLoaded, resumes) {
                 kotlinx.coroutines.delay(16)
-                syncNav()
-                // a window that was already on its way can land after the screen has changed; look once more
-                kotlinx.coroutines.delay(700)
                 syncNav()
             }
             // get the icons ready as soon as the list of apps is known
@@ -536,7 +529,7 @@ class MainActivity : ComponentActivity() {
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
-        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navLaunchedAt = android.os.SystemClock.elapsedRealtime() }
+        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true }
     }
 
     private val clockReceiver = object : BroadcastReceiver() {
@@ -569,7 +562,7 @@ class MainActivity : ComponentActivity() {
     /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) resumes++
+        if (isTopResumedActivity) { navFront = false; resumes++ }
     }
 
     override fun onResume() {
@@ -594,6 +587,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
         super.onDestroy()
         nowPlaying.stop()
     }
@@ -622,7 +616,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
+    companion object {
+        /** The home screen that is alive, for [ShellService] to hand touches to. */
+        @Volatile var current: MainActivity? = null
+
         /** The intro plays once each time the unit starts, not each time Home is pressed. */
         var introPlayed = false
     }

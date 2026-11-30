@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 class ShellService : AccessibilityService() {
     private var pill: View? = null
     private var corners: View? = null
+    private val catchers = mutableListOf<View>()
 
     companion object {
         /** The app the home screen is showing inside its own frame, if any. */
@@ -61,6 +62,33 @@ class ShellService : AccessibilityService() {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.START or Gravity.TOP; x = frame.left; y = frame.top }
         runCatching { getSystemService(WindowManager::class.java).addView(mask, maskParams); corners = mask }
+
+        // Touching the home screen beside a framed app would bring the home screen's window forward and
+        // cover that app. These four clear panes lie over everything around the frame instead; they take
+        // the touch and hand it to the home screen directly, so its window never moves.
+        val w = bounds.width(); val h = bounds.height()
+        val areas = listOf(
+            android.graphics.Rect(0, 0, frame.left, h), android.graphics.Rect(frame.right, 0, w, h),
+            android.graphics.Rect(frame.left, 0, frame.right, frame.top), android.graphics.Rect(frame.left, frame.bottom, frame.right, h),
+        )
+        for (area in areas) {
+            val pane = object : View(this) {
+                override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                    val target = MainActivity.current?.window?.decorView ?: return false
+                    val copy = android.view.MotionEvent.obtain(event)
+                    copy.setLocation(event.rawX, event.rawY)
+                    target.dispatchTouchEvent(copy)
+                    copy.recycle()
+                    return true
+                }
+            }.apply { visibility = View.GONE }
+            val paneParams = WindowManager.LayoutParams(
+                area.width(), area.height(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply { gravity = Gravity.START or Gravity.TOP; x = area.left; y = area.top }
+            runCatching { getSystemService(WindowManager::class.java).addView(pane, paneParams); catchers += pane }
+        }
         try { getSystemService(WindowManager::class.java).addView(box, params); pill = box}
         catch (problem: Throwable) { android.util.Log.e("Shell", "control could not be added", problem) }
     }
@@ -77,6 +105,7 @@ class ShellService : AccessibilityService() {
         // an app shown in a window inside the home screen has the rail beside it, so needs no control
         pill?.visibility = if (pkg == packageName || pkg == framed) View.GONE else View.VISIBLE
         corners?.visibility = if (pkg == framed) View.VISIBLE else View.GONE
+        catchers.forEach { it.visibility = if (pkg == framed) View.VISIBLE else View.GONE }
     }
 
     override fun onInterrupt() = Unit
@@ -86,6 +115,8 @@ class ShellService : AccessibilityService() {
         pill = null
         corners?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
         corners = null
+        catchers.forEach { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
+        catchers.clear()
         super.onDestroy()
     }
 
