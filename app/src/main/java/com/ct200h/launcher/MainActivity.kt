@@ -15,7 +15,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import com.ct200h.launcher.ui.Intro
+import com.ct200h.launcher.ui.home.plainClick
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(Settings())
     private var resumes by mutableStateOf(0)
     private var settingsLoaded by mutableStateOf(false)
+    private var introDone by mutableStateOf(introPlayed)
     private var clock by mutableStateOf(LocalDateTime.now())
     private var clockMs by mutableStateOf(System.currentTimeMillis())
     private var openAfterPick = true
@@ -105,10 +111,9 @@ class MainActivity : ComponentActivity() {
                             actions = setupActions,
                             onFinished = { lifecycleScope.launch { prefs.setSetupDone() } },
                         )
-                    } else if (settingsLoaded) Shell(current = screen, onRail = ::onRail) {
-                        Crossfade(targetState = screen, animationSpec = tween(150), label = "screen") { s ->
-                            when (s) {
-                                Screen.HOME -> HomeScreen(
+                    } else if (settingsLoaded) Box(Modifier.fillMaxSize()) { Shell(current = screen, onRail = ::onRail) {
+                        // Home stays alive underneath so its map is never rebuilt.
+                        HomeScreen(
                                     date = formatDate(clock.toLocalDate()),
                                     temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
                                     time = formatTime(clock.toLocalTime()),
@@ -126,13 +131,20 @@ class MainActivity : ComponentActivity() {
                                     onPrev = nowPlaying::previous,
                                     onGo = ::navigate,
                                 )
-                                Screen.APPS -> AppsScreen(
+                        AnimatedVisibility(
+                            visible = screen != Screen.HOME,
+                            enter = fadeIn(tween(150)), exit = fadeOut(tween(150)),
+                        ) {
+                            val shown = remember { mutableStateOf(screen) }
+                            if (screen != Screen.HOME) shown.value = screen
+                            Box(Modifier.fillMaxSize().background(Palette.Background).plainClick("Screen") { }) {
+                                if (shown.value == Screen.APPS) AppsScreen(
                                     apps = visibleApps(allApps, settings.hidden, packageName),
                                     iconFor = appsRepo::icon,
                                     onOpen = { appLauncher.open(it) },
                                     onHide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, true) } },
                                 )
-                                Screen.SETTINGS -> SettingsScreen(
+                                else SettingsScreen(
                                     settings = settings,
                                     labelFor = appsRepo::label,
                                     mediaAccess = remember(resumes) { nowPlaying.hasAccess() },
@@ -152,6 +164,8 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { pendingPick = null; openAfterPick = true },
                             )
                         }
+                    }
+                    if (!introDone) Intro(onDone = { introDone = true; introPlayed = true })
                     }
                 }
             }
@@ -304,5 +318,10 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+    }
+
+    private companion object {
+        /** The intro plays once each time the unit starts, not each time Home is pressed. */
+        var introPlayed = false
     }
 }

@@ -19,12 +19,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.graphics.drawable.toBitmap
 import com.ct200h.launcher.ui.theme.Palette
 
+/** Drawn icons are kept so screens open instantly after the first time. */
+private val iconCache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+
 /** An app's own icon, clipped to the launcher's rounded square. */
 @Composable
 fun AppIcon(pkg: String, iconFor: (String) -> Drawable?, size: Dp, modifier: Modifier = Modifier) {
-    val bitmap by produceState<ImageBitmap?>(null, pkg) {
-        value = withContext(Dispatchers.Default) {
-            try { iconFor(pkg)?.toBitmap(192, 192)?.asImageBitmap() } catch (e: Exception) { null }
+    val bitmap by produceState(iconCache[pkg], pkg) {
+        if (value == null) {
+            value = withContext(Dispatchers.Default) {
+                try { iconFor(pkg)?.toBitmap(192, 192)?.asImageBitmap() } catch (e: Exception) { null }
+            }?.also { iconCache[pkg] = it }
         }
     }
     val shaped = modifier.size(size).clip(RoundedCornerShape(size * 0.23f))
