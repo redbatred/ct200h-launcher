@@ -69,11 +69,16 @@ class Car3d(context: Context, private val surface: TextureView) {
     /** Where the camera sits round the car, in degrees. Any value; it wraps. */
     @Volatile var yaw = HOME_YAW
     @Volatile var drive = Drive.READY
+    /** The share of the battery's cells to light, 0 to 1. */
+    @Volatile var cells = 1f
 
     private val shown = mutableMapOf<Part, Look>()
     private val phase = mutableMapOf<Part, Float>()
     private val flowing = mutableMapOf<Part, Float>()
     private var lastFrame = 0L
+    private var intro = 0f
+    private var cellsShown = 1f
+    private var bodyLook: MaterialInstance? = null
     private var running = false
 
     fun start() {
@@ -175,13 +180,15 @@ class Car3d(context: Context, private val surface: TextureView) {
             TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT),
         )
         body.setParameter("tint", 0.78f, 0.84f, 0.95f)
-        body.setParameter("rim", 0.55f)
-        body.setParameter("fill", 0.16f)
+        body.setParameter("rim", 0f)
+        body.setParameter("fill", 0f)
         dress(car, "body", body)
+        bodyLook = body
 
         for (part in Part.entries) {
             val instance = glow.createInstance().also { owned += it }
-            instance.setParameter("bands", if (part == Part.CABLE) 7f else 2f)
+            instance.setParameter("bands", part.bands)
+            instance.setParameter("level", 2f)
             dress(car, part.node, instance)
             parts[part] = instance
             shown[part] = IDLE
@@ -226,21 +233,26 @@ class Car3d(context: Context, private val surface: TextureView) {
 
     /** Eases every part towards the look its mode asks for, and advances the running light. */
     private fun update(dt: Float) {
+        // the whole car fades up once when it first appears
+        intro = ease(intro, 1f, 2.2f, dt)
+        bodyLook?.let { it.setParameter("rim", 0.55f * intro); it.setParameter("fill", 0.15f * intro) }
+        cellsShown = ease(cellsShown, cells, 2f, dt)
+        parts[Part.BATTERY]?.setParameter("level", cellsShown)
         val wanted = looksFor(drive)
         for ((part, instance) in parts) {
             val now = shown.getValue(part)
             val to = wanted.getValue(part)
             val next = Look(
-                Rgb(ease(now.colour.r, to.colour.r, 4f, dt), ease(now.colour.g, to.colour.g, 4f, dt), ease(now.colour.b, to.colour.b, 4f, dt)),
-                ease(now.power, to.power, 4f, dt),
-                ease(now.flow, to.flow, 3f, dt),
+                Rgb(ease(now.colour.r, to.colour.r, 3f, dt), ease(now.colour.g, to.colour.g, 3f, dt), ease(now.colour.b, to.colour.b, 3f, dt)),
+                ease(now.power, to.power, 3f, dt),
+                ease(now.flow, to.flow, 2.5f, dt),
             )
             shown[part] = next
             phase[part] = (phase.getValue(part) + next.flow * dt) % 1000f
             val amount = ease(flowing.getValue(part), if (to.flow != 0f) 1f else 0f, 3f, dt)
             flowing[part] = amount
             instance.setParameter("color", next.colour.r, next.colour.g, next.colour.b)
-            instance.setParameter("power", next.power)
+            instance.setParameter("power", next.power * intro)
             instance.setParameter("flow", amount)
             instance.setParameter("phase", phase.getValue(part))
         }

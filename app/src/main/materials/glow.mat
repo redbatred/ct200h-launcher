@@ -1,7 +1,7 @@
 material {
     name : glow,
     shadingModel : unlit,
-    blending : add,
+    blending : screen,
     depthWrite : false,
     depthCulling : false,
     culling : none,
@@ -13,7 +13,8 @@ material {
         { type : float, name : power },
         { type : float, name : flow },
         { type : float, name : bands },
-        { type : float, name : phase }
+        { type : float, name : phase },
+        { type : float, name : level }
     ]
 }
 vertex {
@@ -26,9 +27,11 @@ fragment {
         prepareMaterial(material);
         vec3 n = normalize(variable_vnormal.xyz);
         float facing = abs(dot(n, getWorldViewVector()));
-        float shape = 0.30 + 0.70 * pow(1.0 - facing, 1.6);
-        float wave = 0.5 + 0.5 * cos(6.2831853 * (getUV0().x * materialParams.bands - materialParams.phase));
-        float run = mix(1.0, 0.25 + 1.75 * wave * wave * wave, materialParams.flow);
-        material.baseColor = vec4(materialParams.color * materialParams.power * shape * run, 0.0);
+        float shape = 0.07 + 0.93 * pow(1.0 - facing, 1.9);
+        // parts split into slots (the battery's cells) are only lit up to the level
+        float filled = mix(0.16, 1.0, step(getUV0().y, materialParams.level));
+        float wave = 0.5 + 0.5 * sin(6.2831853 * (getUV0().x * materialParams.bands - materialParams.phase));
+        float run = mix(1.0, 0.30 + 1.25 * wave * wave, materialParams.flow);
+        material.baseColor = vec4(materialParams.color * materialParams.power * shape * run * filled, 1.0);
     }
 }

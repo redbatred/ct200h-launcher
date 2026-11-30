@@ -14,11 +14,11 @@ class CarLooksTest {
     @Test fun everyPartAlwaysHasALook() =
         Drive.entries.forEach { assertEquals(Part.entries.toSet(), looksFor(it).keys) }
     @Test fun electricLightsTheBatteryPathNotTheEngine() =
-        assertEquals(setOf(Part.BATTERY, Part.CABLE, Part.MOTOR, Part.SHAFT), lit(Drive.ELECTRIC))
+        assertEquals(setOf(Part.BATTERY, Part.CABLE, Part.INVERTER, Part.MOTOR, Part.SHAFT), lit(Drive.ELECTRIC))
     @Test fun engineLightsTheEnginePathNotTheBattery() =
-        assertEquals(setOf(Part.ENGINE, Part.MOTOR, Part.SHAFT), lit(Drive.ENGINE))
+        assertEquals(setOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.SHAFT), lit(Drive.ENGINE))
     @Test fun chargingLightsEngineAndBatteryButNotTheWheels() =
-        assertEquals(setOf(Part.ENGINE, Part.MOTOR, Part.CABLE, Part.BATTERY), lit(Drive.CHARGING))
+        assertEquals(setOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY), lit(Drive.CHARGING))
     @Test fun electricFlowsForwardAndRecoveryFlowsBack() {
         assertTrue(looksFor(Drive.ELECTRIC).getValue(Part.CABLE).flow > 0f)
         assertTrue(looksFor(Drive.ELECTRIC).getValue(Part.SHAFT).flow > 0f)
@@ -27,7 +27,20 @@ class CarLooksTest {
         assertTrue(looksFor(Drive.CHARGING).getValue(Part.CABLE).flow < 0f)
     }
     @Test fun solidPartsDoNotFlow() =
-        Drive.entries.forEach { d -> listOf(Part.BATTERY, Part.MOTOR, Part.ENGINE).forEach { assertEquals(0f, looksFor(d).getValue(it).flow, 0f) } }
+        Drive.entries.forEach { d -> Part.entries.filter { it.bands == 0f }.forEach { assertEquals(0f, looksFor(d).getValue(it).flow, 0f) } }
+    @Test fun recoveryLightsTheBrakesAndNothingElseDoes() {
+        assertTrue(Part.BRAKES in lit(Drive.REGEN))
+        Drive.entries.filter { it != Drive.REGEN }.forEach { assertTrue(Part.BRAKES !in lit(it)) }
+    }
+    @Test fun fuelRunsForwardOnlyWhenTheEngineRuns() {
+        assertTrue(looksFor(Drive.ENGINE).getValue(Part.FUEL).flow > 0f)
+        assertTrue(looksFor(Drive.CHARGING).getValue(Part.FUEL).flow > 0f)
+        assertEquals(0f, looksFor(Drive.ELECTRIC).getValue(Part.FUEL).flow, 0f)
+    }
+    @Test fun cellsFollowTheChargeAndAreAllLitWhenItIsUnknown() {
+        assertEquals(0.62f, cellsLit(62.0), 0.0001f); assertEquals(1f, cellsLit(null), 0f)
+        assertEquals(0f, cellsLit(-5.0), 0f); assertEquals(1f, cellsLit(140.0), 0f)
+    }
     @Test fun recoveryUsesItsOwnColour() =
         assertEquals(RECOVERY_COLOUR, looksFor(Drive.REGEN).getValue(Part.BATTERY).colour)
 

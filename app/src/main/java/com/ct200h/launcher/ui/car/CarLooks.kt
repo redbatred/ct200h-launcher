@@ -3,9 +3,13 @@ package com.ct200h.launcher.ui.car
 import com.ct200h.launcher.car.Drive
 import kotlin.math.exp
 
-/** The parts drawn inside the 3D car. The names match the objects in the model file. */
-enum class Part(val node: String) {
-    BATTERY("battery"), CABLE("cable"), MOTOR("motor"), ENGINE("engine"), SHAFT("shaft")
+/**
+ * The parts drawn inside the 3D car. The names match the objects in the model file.
+ * [bands] is how many bands of running light fit along the part; zero for parts that only glow.
+ */
+enum class Part(val node: String, val bands: Float = 0f) {
+    BATTERY("battery"), CABLE("cable", 7f), INVERTER("inverter"), MOTOR("motor"), SHAFT("shaft", 2f),
+    ENGINE("engine"), EXHAUST("exhaust", 6f), TANK("tank"), FUEL("fuel", 8f), BRAKES("brakes")
 }
 
 /** A colour as linear red, green, blue. */
@@ -18,40 +22,55 @@ data class Rgb(val r: Float, val g: Float, val b: Float)
  */
 data class Look(val colour: Rgb, val power: Float, val flow: Float = 0f)
 
-internal val ELECTRIC_COLOUR = Rgb(0.08f, 0.30f, 1.00f)
-internal val RECOVERY_COLOUR = Rgb(0.08f, 0.85f, 0.50f)
-internal val ENGINE_COLOUR = Rgb(0.42f, 0.41f, 0.40f)
-internal val IDLE = Look(Rgb(0.55f, 0.60f, 0.70f), 0.22f)
+internal val ELECTRIC_COLOUR = Rgb(0.03f, 0.20f, 1.00f)
+internal val RECOVERY_COLOUR = Rgb(0.06f, 0.85f, 0.50f)
+internal val ENGINE_COLOUR = Rgb(0.34f, 0.34f, 0.36f)
+internal val FUEL_COLOUR = Rgb(1.00f, 0.50f, 0.10f)
+internal val IDLE = Look(Rgb(0.50f, 0.56f, 0.68f), 0.30f)
 
-private const val BRIGHT = 0.95f
-private const val SPEED = 0.9f
+private const val BRIGHT = 1.25f
+private const val SOFT = 0.8f
+private const val SPEED = 0.8f
 
 internal fun looksFor(drive: Drive): Map<Part, Look> {
     val looks = Part.entries.associateWith { IDLE }.toMutableMap()
-    fun light(colour: Rgb, vararg parts: Part) = parts.forEach { looks[it] = Look(colour, BRIGHT) }
-    fun run(colour: Rgb, part: Part, direction: Float) { looks[part] = Look(colour, BRIGHT, SPEED * direction) }
+    fun light(colour: Rgb, vararg parts: Part, power: Float = BRIGHT) = parts.forEach { looks[it] = Look(colour, power) }
+    fun run(colour: Rgb, part: Part, direction: Float, power: Float = BRIGHT) {
+        looks[part] = Look(colour, power, SPEED * direction)
+    }
+    fun burnFuel() {
+        light(FUEL_COLOUR, Part.TANK, power = SOFT)
+        run(FUEL_COLOUR, Part.FUEL, 1f)
+        light(ENGINE_COLOUR, Part.ENGINE)
+        run(ENGINE_COLOUR, Part.EXHAUST, 1f, SOFT)
+    }
     when (drive) {
         Drive.ELECTRIC -> {
-            light(ELECTRIC_COLOUR, Part.BATTERY, Part.MOTOR)
+            light(ELECTRIC_COLOUR, Part.BATTERY, Part.INVERTER, Part.MOTOR)
             run(ELECTRIC_COLOUR, Part.CABLE, 1f); run(ELECTRIC_COLOUR, Part.SHAFT, 1f)
         }
         Drive.REGEN -> {
-            light(RECOVERY_COLOUR, Part.BATTERY, Part.MOTOR)
-            run(RECOVERY_COLOUR, Part.CABLE, -1f); run(RECOVERY_COLOUR, Part.SHAFT, -1f)
+            light(RECOVERY_COLOUR, Part.BRAKES, Part.MOTOR, Part.INVERTER, Part.BATTERY)
+            run(RECOVERY_COLOUR, Part.SHAFT, -1f); run(RECOVERY_COLOUR, Part.CABLE, -1f)
         }
         Drive.ENGINE -> {
-            light(ENGINE_COLOUR, Part.ENGINE, Part.MOTOR)
+            burnFuel()
+            light(ENGINE_COLOUR, Part.MOTOR)
             run(ENGINE_COLOUR, Part.SHAFT, 1f)
         }
         Drive.CHARGING -> {
-            light(ENGINE_COLOUR, Part.ENGINE, Part.MOTOR)
-            light(ELECTRIC_COLOUR, Part.BATTERY)
+            burnFuel()
+            light(ENGINE_COLOUR, Part.MOTOR)
+            light(ELECTRIC_COLOUR, Part.INVERTER, Part.BATTERY)
             run(ELECTRIC_COLOUR, Part.CABLE, -1f)
         }
         Drive.READY, Drive.UNKNOWN -> Unit
     }
     return looks
 }
+
+/** The share of the battery's cells to light: its charge, or all of them when that is unknown. */
+internal fun cellsLit(batteryPct: Double?): Float = ((batteryPct ?: 100.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
 
 /** Moves [from] towards [to], covering the same share of what is left in equal times. */
 internal fun ease(from: Float, to: Float, rate: Float, dt: Float): Float =
