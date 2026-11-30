@@ -498,6 +498,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // lets the launch animation be shown again on request, for demonstrating it
+        if (intent.getBooleanExtra("replay_intro", false)) { screen = Screen.HOME; introDone = false }
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             if (screen == Screen.HOME) mapExpanded = false
             screen = Screen.HOME
