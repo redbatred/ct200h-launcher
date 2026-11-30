@@ -54,18 +54,14 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, onRese
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u(1.7f))) {
         TopLine(date, temp, time)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(u(1.6f))) {
-            Column(
-                Modifier.weight(1.62f).fillMaxHeight()
-                    .clip(RoundedCornerShape(u(2f))).background(Palette.Card)
-                    .padding(u(2.6f)),
-            ) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CarDrawing(state.drive, state.readings.batteryPct, Modifier.fillMaxWidth())
-                }
+            Column(Modifier.weight(1.62f).fillMaxHeight()) {
+                CarRender(state.drive, Modifier.weight(1f).fillMaxWidth())
                 val (headline, detail) = carHeadline(state)
-                Label(headline, 2.4f, Palette.TextPrimary, FontWeight.Medium)
-                Spacer(Modifier.height(u(0.6f)))
-                Label(detail, 1.5f, Palette.TextSecondary, maxLines = 2)
+                Column(Modifier.padding(start = u(1f), bottom = u(1.6f))) {
+                    Label(headline, 2.6f, Palette.TextPrimary, FontWeight.Medium)
+                    Spacer(Modifier.height(u(0.6f)))
+                    Label(detail, 1.5f, Palette.TextSecondary, maxLines = 2)
+                }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(u(1.6f))) {
                 Column(
