@@ -42,15 +42,18 @@ private const val BATTERY_TO = 0.50f
 private const val PITCH = 13f
 private const val DISTANCE = 7.2
 private const val LOOK_AT_HEIGHT = 0.62
+private val WARM_MODES = listOf(Drive.READY, Drive.REGEN, Drive.ENGINE, Drive.ELECTRIC)
 
 /**
  * Draws the 3D car into a [TextureView]: a see-through silver body with the battery, cable,
  * motor, engine and drive shafts inside it, lit and animated according to [drive].
  *
- * Everything is created in [start] and released in [stop]. Creating it can fail on a
- * graphics chip the engine does not support; the caller catches that and shows pictures.
+ * The engine and the car are built once by [start], which also draws a few frames off screen
+ * so that the first real frame does not have to wait for the graphics chip to prepare.
+ * After that [attach] and [detach] put it on and take it off a screen in an instant.
+ * Building it can fail on a chip the engine does not support; the caller then shows pictures.
  */
-class Car3d(context: Context, private val surface: TextureView) {
+class Car3d(context: Context) {
     private val assets = context.applicationContext.assets
     private val choreographer = Choreographer.getInstance()
     private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
@@ -100,6 +103,11 @@ class Car3d(context: Context, private val surface: TextureView) {
     private var previous = Drive.READY
     private var sinceChange = 10f
     private var running = false
+    private var attached = false
+    private var warmChain: SwapChain? = null
+    private var warmLeft = 0
+    private var firstFrame = true
+    private var attachedAt = 0L
 
     fun start() {
         Gltfio.init()
@@ -130,8 +138,50 @@ class Car3d(context: Context, private val surface: TextureView) {
 
         val began = System.nanoTime()
         loadCar()
-        android.util.Log.i("Car3d", "car loaded in ${(System.nanoTime() - began) / 1_000_000} ms")
 
+        warmUp()
+        android.util.Log.i("Car3d", "car ready in ${(System.nanoTime() - began) / 1_000_000} ms")
+    }
+
+    /**
+     * Draws a few frames to nowhere, one per screen refresh, so shaders and buffers are prepared
+     * before anyone is watching. Nothing here waits for the graphics chip, so the screen stays live.
+     */
+    private fun warmUp() {
+        warmChain = engine.createSwapChain(256, 256, 0L)
+        view.viewport = Viewport(0, 0, 256, 256)
+        camera.setProjection(30.0, 1.0, 0.3, 60.0, Camera.Fov.VERTICAL)
+        warmLeft = WARM_MODES.size * 3
+        choreographer.postFrameCallback(warm)
+    }
+
+    private val warm = object : Choreographer.FrameCallback {
+        override fun doFrame(nanos: Long) {
+            val chain = warmChain ?: return
+            if (warmLeft <= 0) { endWarmUp(); return }
+            // every look in turn, so each shader variant has been used once
+            drive = WARM_MODES[(warmLeft - 1) / 3]
+            intro = 1f
+            update(1f)
+            if (renderer.beginFrame(chain, nanos)) { renderer.render(view); renderer.endFrame() }
+            warmLeft--
+            choreographer.postFrameCallback(this)
+        }
+    }
+
+    private fun endWarmUp() {
+        choreographer.removeFrameCallback(warm)
+        warmChain?.let { engine.destroySwapChain(it) }
+        warmChain = null
+        drive = Drive.READY
+        intro = 0f
+    }
+
+    /** Puts the car on [surface] and starts drawing. The arrival sweep and fade play each time. */
+    fun attach(surface: TextureView) {
+        detach()
+        endWarmUp()
+        intro = 0f; arrive = 0f; firstFrame = true; attachedAt = System.nanoTime()
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
             override fun onNativeWindowChanged(window: Surface) {
                 swapChain?.let { engine.destroySwapChain(it) }
@@ -150,7 +200,14 @@ class Car3d(context: Context, private val surface: TextureView) {
         }
         uiHelper.isOpaque = true
         uiHelper.attachTo(surface)
+        attached = true
         resume()
+    }
+
+    /** Takes the car off its screen and stops drawing. Everything stays ready for the next [attach]. */
+    fun detach() {
+        pause()
+        if (attached) { uiHelper.detach(); attached = false }
     }
 
     fun resume() {
@@ -166,9 +223,9 @@ class Car3d(context: Context, private val surface: TextureView) {
     }
 
     fun stop() {
-        pause()
         if (!::engine.isInitialized) return
-        uiHelper.detach()
+        detach()
+        endWarmUp()
         asset?.let { scene.removeEntities(it.entities); loader.destroyAsset(it) }
         if (::resources.isInitialized) resources.destroy()
         if (::loader.isInitialized) loader.destroy()
@@ -287,6 +344,10 @@ class Car3d(context: Context, private val surface: TextureView) {
             if (uiHelper.isReadyToRender && renderer.beginFrame(chain, nanos)) {
                 renderer.render(view)
                 renderer.endFrame()
+                if (firstFrame) {
+                    firstFrame = false
+                    android.util.Log.i("Car3d", "first frame ${(System.nanoTime() - attachedAt) / 1_000_000} ms after attach")
+                }
             }
         }
     }

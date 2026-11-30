@@ -192,6 +192,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (!introDone) Intro(onDone = { introDone = true; introPlayed = true })
+                    // build the 3D car once the home screen has settled, so the Car screen opens at once
+                    androidx.compose.runtime.LaunchedEffect(introDone) {
+                        if (introDone) { kotlinx.coroutines.delay(900); com.ct200h.launcher.ui.car.CarStage.prepare(applicationContext) }
+                    }
                     }
                 }
             }

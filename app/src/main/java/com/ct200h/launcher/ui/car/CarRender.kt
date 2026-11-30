@@ -119,15 +119,12 @@ fun CarRender(drive: Drive, batteryPct: Double?, speedKmh: Double?, modifier: Mo
         AndroidView(
             factory = { context ->
                 TextureView(context).also { surface ->
-                    val made = Car3d(context, surface)
-                    try { made.start(); car = made } catch (problem: Throwable) {
-                        runCatching { made.stop() }
-                        failed = true
-                    }
+                    val stage = CarStage.car(context)
+                    if (stage == null) failed = true else { stage.attach(surface); car = stage }
                 }
             },
             modifier = Modifier.fillMaxSize(),
-            onRelease = { car?.let { runCatching { it.stop() } }; car = null },
+            onRelease = { car?.detach(); car = null },
         )
     }
 }
