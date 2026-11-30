@@ -115,8 +115,12 @@ class MainActivity : ComponentActivity() {
     /** The rail button just tapped that opens something outside this screen; lit until that has opened. */
     private var railLit by mutableStateOf<RailItem?>(null)
     private var recentApps by mutableStateOf(listOf<String>())
+    /** The navigation app is shown inside this screen's frame; everything else opens full screen. */
+    private fun frameFor(pkg: String): com.ct200h.launcher.launch.Frame? =
+        if (pkg == settings.slots[Slot.NAV]) com.ct200h.launcher.launch.navFrame(window.decorView.width, window.decorView.height) else null
+
     private fun openApp(pkg: String): Boolean {
-        val opened = appLauncher.open(pkg)
+        val opened = appLauncher.open(pkg, frameFor(pkg))
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -469,7 +473,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
-        if (!appLauncher.navigateTo(place.address, nav)) pendingPick = Slot.NAV
+        if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
     }
 
     private val clockReceiver = object : BroadcastReceiver() {
