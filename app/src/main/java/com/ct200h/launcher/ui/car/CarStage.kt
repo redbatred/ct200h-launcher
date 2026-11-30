@@ -26,6 +26,9 @@ object CarStage {
         }
     }
 
+    /** The car if it has been built, without building it. */
+    fun peek(): Car3d? = car
+
     /** Builds the car ahead of time. Safe to call more than once. */
     fun prepare(context: Context) { car(context) }
 }

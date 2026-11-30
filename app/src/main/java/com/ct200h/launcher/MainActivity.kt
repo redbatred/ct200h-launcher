@@ -175,10 +175,35 @@ class MainActivity : ComponentActivity() {
                             android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) },
                         )
                     }
-                    then(picture)
+                    if (hole) then(picture) else solid(picture, then)
                 }
             }, android.os.Handler(mainLooper))
         }.onFailure { then(null) }
+    }
+
+    /**
+     * A picture of the window leaves a clear hole where the 3D car is drawn, because the car has its own
+     * surface. This fills the picture in: black underneath, the car itself where it is, the window on top.
+     */
+    private fun solid(window: android.graphics.Bitmap, then: (android.graphics.Bitmap?) -> Unit) {
+        val whole = runCatching { android.graphics.Bitmap.createBitmap(window.width, window.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
+        if (whole == null) { then(window); return }
+        val canvas = android.graphics.Canvas(whole)
+        canvas.drawColor(android.graphics.Color.BLACK)
+        fun finish() { canvas.drawBitmap(window, 0f, 0f, null); then(whole) }
+        val view = com.ct200h.launcher.ui.car.CarStage.peek()?.shownOn
+        if (view == null || view.width == 0 || !view.holder.surface.isValid) { finish(); return }
+        val car = runCatching { android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
+        if (car == null) { finish(); return }
+        runCatching {
+            android.view.PixelCopy.request(view, car, { result ->
+                if (result == android.view.PixelCopy.SUCCESS) {
+                    val at = IntArray(2); view.getLocationInWindow(at)
+                    canvas.drawBitmap(car, at[0].toFloat(), at[1].toFloat(), null)
+                }
+                finish()
+            }, android.os.Handler(mainLooper))
+        }.onFailure { finish() }
     }
 
     /**

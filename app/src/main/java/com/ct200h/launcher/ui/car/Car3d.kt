@@ -186,8 +186,13 @@ class Car3d(context: Context) {
     }
 
     /** Puts the car on [surface] and starts drawing. The arrival sweep and fade play each time. */
+    /** The view the car is being drawn into right now, if any. */
+    @Volatile var shownOn: SurfaceView? = null
+        private set
+
     fun attach(surface: SurfaceView) {
         detach()
+        shownOn = surface
         endWarmUp()
         intro = 0f; arrive = 0f; firstFrame = true; attachedAt = System.nanoTime()
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
@@ -214,6 +219,7 @@ class Car3d(context: Context) {
 
     /** Takes the car off its screen and stops drawing. Everything stays ready for the next [attach]. */
     fun detach() {
+        shownOn = null
         pause()
         if (attached) { uiHelper.detach(); attached = false }
     }
