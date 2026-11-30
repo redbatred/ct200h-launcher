@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,8 +59,21 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, onRese
         TopLine(date, temp, time)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(u(1.6f))) {
             Column(Modifier.weight(1.62f).fillMaxHeight()) {
-                CarRender(state.drive, Modifier.weight(1f).fillMaxWidth())
-                val (headline, detail) = carHeadline(state)
+                // With no car connected the car can be tapped to step through the modes.
+                val live = state.link == Link.CONNECTED
+                var preview by remember { mutableStateOf<Drive?>(null) }
+                val shown = if (live) state.drive else preview ?: Drive.READY
+                CarRender(
+                    shown,
+                    Modifier.weight(1f).fillMaxWidth().then(
+                        if (live) Modifier else Modifier.plainClick("Preview next drive mode") { preview = nextPreview(preview) },
+                    ),
+                )
+                val (headline, detail) = when {
+                    live -> carHeadline(state)
+                    preview != null -> shown.label to "Preview. Tap the car for the next mode."
+                    else -> carHeadline(state).let { it.first to it.second + " Tap the car for a preview." }
+                }
                 Column(Modifier.padding(start = u(1f), bottom = u(1.6f))) {
                     Label(headline, 2.6f, Palette.TextPrimary, FontWeight.Medium)
                     Spacer(Modifier.height(u(0.6f)))
