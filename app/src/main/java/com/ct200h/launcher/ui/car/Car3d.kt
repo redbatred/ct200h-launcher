@@ -17,6 +17,8 @@ import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import android.graphics.Bitmap
+import android.graphics.Color
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.DisplayHelper
@@ -71,14 +73,25 @@ class Car3d(context: Context, private val surface: TextureView) {
     @Volatile var drive = Drive.READY
     /** The share of the battery's cells to light, 0 to 1. */
     @Volatile var cells = 1f
+    /** Road speed, for the wheels. */
+    @Volatile var speedKmh = 0.0
 
     private val shown = mutableMapOf<Part, Look>()
     private val phase = mutableMapOf<Part, Float>()
     private val flowing = mutableMapOf<Part, Float>()
+    private val solid = mutableMapOf<Part, Float>()
     private var lastFrame = 0L
     private var intro = 0f
     private var cellsShown = 1f
     private var bodyLook: MaterialInstance? = null
+    private var wheelLook: MaterialInstance? = null
+    private val wheels = mutableListOf<Pair<Int, FloatArray>>()
+    private var wheelAngle = 0f
+    private var wheelRate = 0f
+    private var clock = 0f
+    private var settled = Drive.READY
+    private var previous = Drive.READY
+    private var sinceChange = 10f
     private var running = false
 
     fun start() {
@@ -92,10 +105,20 @@ class Car3d(context: Context, private val surface: TextureView) {
         view.scene = scene
         view.camera = camera
         renderer.clearOptions = renderer.clearOptions.apply { clear = true; clearColor = floatArrayOf(0f, 0f, 0f, 1f) }
-        view.bloomOptions = view.bloomOptions.apply { enabled = true; strength = 0.16f; levels = 6 }
+        view.bloomOptions = view.bloomOptions.apply { enabled = true; strength = 0.14f; levels = 5; resolution = 256 }
         // linear tone mapping keeps the blue and green saturated instead of washing out to white
         view.colorGrading = ColorGrading.Builder().toneMapping(ColorGrading.ToneMapping.LINEAR).build(engine).also { owned += it }
         view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = true }
+        // nothing here needs these, and each costs a pass on a small graphics chip
+        view.antiAliasing = View.AntiAliasing.NONE
+        view.dithering = View.Dithering.NONE
+        view.setShadowingEnabled(false)
+        view.setScreenSpaceRefractionEnabled(false)
+        view.renderQuality = view.renderQuality.apply { hdrColorBuffer = View.QualityLevel.LOW }
+        // if the chip cannot keep up, draw at a lower resolution rather than drop frames
+        view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
+            enabled = true; homogeneousScaling = true; minScale = 0.6f; maxScale = 1f; quality = View.QualityLevel.MEDIUM
+        }
 
         val began = System.nanoTime()
         loadCar()
@@ -185,6 +208,24 @@ class Car3d(context: Context, private val surface: TextureView) {
         dress(car, "body", body)
         bodyLook = body
 
+        // the wheels are plain silver, drawn see-through like the body, and each turns on its hub
+        val silver = Texture.Builder().width(1).height(1).levels(1)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.SRGB8_A8)
+            .build(engine).also { owned += it }
+        TextureHelper.setBitmap(engine, silver, 0, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { setPixel(0, 0, Color.rgb(150, 152, 158)) })
+        val wheel = xray.createInstance().also { owned += it }
+        wheel.setParameter("paint", silver, TextureSampler())
+        wheel.setParameter("tint", 0.78f, 0.84f, 0.95f)
+        wheel.setParameter("rim", 0f)
+        wheel.setParameter("fill", 0f)
+        wheelLook = wheel
+        val transforms = engine.transformManager
+        for (name in listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")) {
+            dress(car, name, wheel)
+            val entity = car.getFirstEntityByName(name)
+            wheels += entity to transforms.getTransform(transforms.getInstance(entity), FloatArray(16))
+        }
+
         for (part in Part.entries) {
             val instance = glow.createInstance().also { owned += it }
             instance.setParameter("bands", part.bands)
@@ -194,6 +235,8 @@ class Car3d(context: Context, private val surface: TextureView) {
             shown[part] = IDLE
             phase[part] = 0f
             flowing[part] = 0f
+            solid[part] = 0f
+            instance.setDepthWrite(false)
         }
     }
 
@@ -238,25 +281,59 @@ class Car3d(context: Context, private val surface: TextureView) {
         bodyLook?.let { it.setParameter("rim", 0.55f * intro); it.setParameter("fill", 0.15f * intro) }
         cellsShown = ease(cellsShown, cells, 2f, dt)
         parts[Part.BATTERY]?.setParameter("level", cellsShown)
-        val wanted = looksFor(drive)
+        wheelLook?.let { it.setParameter("rim", 0.42f * intro); it.setParameter("fill", 0.05f * intro) }
+        clock += dt
+
+        // a new mode spreads along the path the energy takes rather than switching all at once
+        val asked = drive
+        if (asked != settled) { previous = settled; settled = asked; sinceChange = 0f }
+        sinceChange += dt
+        val before = looksFor(previous)
+        val after = looksFor(settled)
         for ((part, instance) in parts) {
             val now = shown.getValue(part)
-            val to = wanted.getValue(part)
+            val to = if (sinceChange >= lightDelay(settled, part)) after.getValue(part) else before.getValue(part)
+            // lit parts breathe very slightly so a steady glow still feels alive
+            val breath = if (to.power > IDLE.power) 1f + 0.05f * sin(clock * 1.7f + part.ordinal) else 1f
             val next = Look(
-                Rgb(ease(now.colour.r, to.colour.r, 3f, dt), ease(now.colour.g, to.colour.g, 3f, dt), ease(now.colour.b, to.colour.b, 3f, dt)),
-                ease(now.power, to.power, 3f, dt),
-                ease(now.flow, to.flow, 2.5f, dt),
+                Rgb(ease(now.colour.r, to.colour.r, 5f, dt), ease(now.colour.g, to.colour.g, 5f, dt), ease(now.colour.b, to.colour.b, 5f, dt)),
+                ease(now.power, to.power, 5f, dt),
+                ease(now.flow, to.flow, 3f, dt),
             )
             shown[part] = next
             phase[part] = (phase.getValue(part) + next.flow * dt) % 1000f
             val amount = ease(flowing.getValue(part), if (to.flow != 0f) 1f else 0f, 3f, dt)
             flowing[part] = amount
             instance.setParameter("color", next.colour.r, next.colour.g, next.colour.b)
-            instance.setParameter("power", next.power * intro)
+            instance.setParameter("power", next.power * intro * breath)
             instance.setParameter("flow", amount)
+            val body = ease(solid.getValue(part), if (to.power > IDLE.power) 1f else 0f, 5f, dt)
+            solid[part] = body
+            instance.setParameter("solid", body)
+            instance.setDepthWrite(body > 0.5f)
             instance.setParameter("phase", phase.getValue(part))
         }
-        val y = Math.toRadians(yaw.toDouble())
+
+        // wheels: speed eases so they wind up and down like the car would
+        wheelRate = ease(wheelRate, wheelTurnRate(speedKmh), 1.6f, dt)
+        wheelAngle = (wheelAngle - wheelRate * dt) % 360f
+        val turn = Math.toRadians(wheelAngle.toDouble())
+        val c = cos(turn).toFloat(); val sn = sin(turn).toFloat()
+        val transforms = engine.transformManager
+        for ((entity, rest) in wheels) {
+            val m = rest.copyOf()
+            // rotate about the hub's own side-to-side axis (z in the model file)
+            for (row in 0..2) {
+                val x = rest[row]; val yv = rest[4 + row]
+                m[row] = x * c + yv * sn
+                m[4 + row] = -x * sn + yv * c
+            }
+            transforms.setTransform(transforms.getInstance(entity), m)
+        }
+
+        // a slow drift of a few degrees keeps the picture from looking frozen
+        val drift = 2.5f * sin(clock * 0.35f)
+        val y = Math.toRadians((yaw + drift).toDouble())
         val p = Math.toRadians(PITCH.toDouble())
         camera.lookAt(
             DISTANCE * cos(p) * sin(y), LOOK_AT_HEIGHT + DISTANCE * sin(p), DISTANCE * cos(p) * cos(y),

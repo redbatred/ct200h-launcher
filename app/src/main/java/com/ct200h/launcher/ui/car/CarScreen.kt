@@ -66,6 +66,7 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, onRese
                 CarRender(
                     shown,
                     if (live) state.readings.batteryPct else null,
+                    if (live) state.readings.speedKmh else previewSpeed(shown),
                     Modifier.weight(1f).fillMaxWidth().then(
                         if (live) Modifier else Modifier.plainClick("Preview next drive mode") { preview = nextPreview(preview) },
                     ),

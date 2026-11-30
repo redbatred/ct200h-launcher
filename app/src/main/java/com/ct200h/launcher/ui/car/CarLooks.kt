@@ -22,14 +22,14 @@ data class Rgb(val r: Float, val g: Float, val b: Float)
  */
 data class Look(val colour: Rgb, val power: Float, val flow: Float = 0f)
 
-internal val ELECTRIC_COLOUR = Rgb(0.03f, 0.20f, 1.00f)
+internal val ELECTRIC_COLOUR = Rgb(0.10f, 0.38f, 1.00f)
 internal val RECOVERY_COLOUR = Rgb(0.06f, 0.85f, 0.50f)
-internal val ENGINE_COLOUR = Rgb(0.34f, 0.34f, 0.36f)
+internal val ENGINE_COLOUR = Rgb(1.00f, 0.98f, 0.94f)
 internal val FUEL_COLOUR = Rgb(1.00f, 0.50f, 0.10f)
-internal val IDLE = Look(Rgb(0.50f, 0.56f, 0.68f), 0.30f)
+internal val IDLE = Look(Rgb(0.55f, 0.60f, 0.70f), 0.85f)
 
-private const val BRIGHT = 1.25f
-private const val SOFT = 0.8f
+private const val BRIGHT = 1.9f
+private const val SOFT = 1.1f
 private const val SPEED = 0.8f
 
 internal fun looksFor(drive: Drive): Map<Part, Look> {
@@ -82,4 +82,36 @@ internal fun shortestTurn(from: Float, to: Float): Float {
     if (d > 180f) d -= 360f
     if (d < -180f) d += 360f
     return d
+}
+
+private const val TYRE_RADIUS_M = 0.33f
+private const val STEP = 0.11f
+
+/** How fast the wheels turn, in degrees a second, at a road speed. */
+internal fun wheelTurnRate(speedKmh: Double?): Float {
+    val metresPerSecond = ((speedKmh ?: 0.0) / 3.6).toFloat().coerceAtLeast(0f)
+    return metresPerSecond / (2f * Math.PI.toFloat() * TYRE_RADIUS_M) * 360f
+}
+
+/** A road speed to show for each mode while no car is connected. */
+internal fun previewSpeed(drive: Drive): Double = when (drive) {
+    Drive.ELECTRIC -> 30.0
+    Drive.ENGINE -> 60.0
+    Drive.REGEN -> 22.0
+    Drive.CHARGING, Drive.READY, Drive.UNKNOWN -> 0.0
+}
+
+/**
+ * How long, in seconds, a part waits before taking up a new mode's look, so the light
+ * travels along the path the energy takes instead of everything changing at once.
+ */
+internal fun lightDelay(drive: Drive, part: Part): Float {
+    val path = when (drive) {
+        Drive.ELECTRIC -> listOf(Part.BATTERY, Part.CABLE, Part.INVERTER, Part.MOTOR, Part.SHAFT)
+        Drive.REGEN -> listOf(Part.BRAKES, Part.SHAFT, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY)
+        Drive.ENGINE -> listOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.SHAFT)
+        Drive.CHARGING -> listOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY)
+        Drive.READY, Drive.UNKNOWN -> emptyList()
+    }
+    return (path.indexOf(part).coerceAtLeast(0)) * STEP
 }

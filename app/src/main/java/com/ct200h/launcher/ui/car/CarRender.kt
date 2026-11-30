@@ -77,7 +77,7 @@ private fun Tint.color(): Color = when (this) {
  * resting angle. If the 3D engine cannot start on this screen, the pictures are shown instead.
  */
 @Composable
-fun CarRender(drive: Drive, batteryPct: Double?, modifier: Modifier = Modifier) {
+fun CarRender(drive: Drive, batteryPct: Double?, speedKmh: Double?, modifier: Modifier = Modifier) {
     var failed by remember { mutableStateOf(false) }
     if (failed) { CarPictures(drive, modifier); return }
 
@@ -92,7 +92,7 @@ fun CarRender(drive: Drive, batteryPct: Double?, modifier: Modifier = Modifier) 
         delay(8000)
         yaw.animateTo(yaw.value + shortestTurn(yaw.value, HOME_YAW), tween(1800, easing = FastOutSlowInEasing))
     }
-    car?.let { it.yaw = yaw.value; it.drive = drive; it.cells = cellsLit(batteryPct) }
+    car?.let { it.yaw = yaw.value; it.drive = drive; it.cells = cellsLit(batteryPct); it.speedKmh = speedKmh ?: 0.0 }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, car) {

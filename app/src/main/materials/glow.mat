@@ -1,9 +1,7 @@
 material {
     name : glow,
     shadingModel : unlit,
-    blending : screen,
-    depthWrite : false,
-    depthCulling : false,
+    blending : transparent,
     culling : none,
     flipUV : false,
     requires : [ uv0, tangents ],
@@ -14,7 +12,8 @@ material {
         { type : float, name : flow },
         { type : float, name : bands },
         { type : float, name : phase },
-        { type : float, name : level }
+        { type : float, name : level },
+        { type : float, name : solid }
     ]
 }
 vertex {
@@ -25,13 +24,20 @@ vertex {
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
+        vec3 v = getWorldViewVector();
         vec3 n = normalize(variable_vnormal.xyz);
-        float facing = abs(dot(n, getWorldViewVector()));
-        float shape = 0.07 + 0.93 * pow(1.0 - facing, 1.9);
+        if (dot(n, v) < 0.0) { n = -n; }
+        // a soft light from above the viewer gives each part form, a rim picks out its edges
+        vec3 l = normalize(v + vec3(0.15, 1.1, 0.10));
+        float lit = max(dot(n, l), 0.0);
+        float edge = pow(1.0 - max(dot(n, v), 0.0), 2.6);
+        float form = 0.10 + 0.62 * lit * lit + 0.85 * edge;
         // parts split into slots (the battery's cells) are only lit up to the level
-        float filled = mix(0.16, 1.0, step(getUV0().y, materialParams.level));
+        float filled = mix(0.13, 1.0, step(getUV0().y, materialParams.level));
         float wave = 0.5 + 0.5 * sin(6.2831853 * (getUV0().x * materialParams.bands - materialParams.phase));
-        float run = mix(1.0, 0.30 + 1.25 * wave * wave, materialParams.flow);
-        material.baseColor = vec4(materialParams.color * materialParams.power * shape * run * filled, 1.0);
+        float run = mix(1.0, 0.22 + 1.45 * wave * wave, materialParams.flow);
+        // unlit parts are faint and see-through so they never hide a lit part behind them
+        float alpha = mix(0.34 * (0.35 + 0.65 * edge), 1.0, materialParams.solid);
+        material.baseColor = vec4(materialParams.color * materialParams.power * form * run * filled * alpha, alpha);
     }
 }
