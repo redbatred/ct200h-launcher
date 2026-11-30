@@ -47,6 +47,8 @@ import com.ct200h.launcher.ui.Shell
 import com.ct200h.launcher.ui.apps.AppsScreen
 import com.ct200h.launcher.ui.home.HomeScreen
 import com.ct200h.launcher.ui.settings.AppPicker
+import com.ct200h.launcher.ui.setup.SetupActions
+import com.ct200h.launcher.ui.setup.SetupFlow
 import com.ct200h.launcher.ui.settings.SettingsActions
 import com.ct200h.launcher.ui.settings.SettingsScreen
 import com.ct200h.launcher.ui.settings.pickerTitle
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var focusAddress by mutableStateOf<Boolean?>(null)
     private var settings by mutableStateOf(Settings())
     private var resumes by mutableStateOf(0)
+    private var settingsLoaded by mutableStateOf(false)
     private var openAfterPick = true
 
     private val prefs by lazy { Prefs(applicationContext) }
@@ -76,7 +79,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
-        lifecycleScope.launch { prefs.settings.collect { settings = it } }
+        lifecycleScope.launch { prefs.settings.collect { settings = it; settingsLoaded = true } }
         setContent {
             val allApps by appsRepo.apps.collectAsStateWithLifecycle()
             val fix by location.fix.collectAsStateWithLifecycle()
@@ -93,7 +96,15 @@ class MainActivity : ComponentActivity() {
             BackHandler { screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
-                    Shell(current = screen, onRail = ::onRail) {
+                    if (settingsLoaded && !settings.setupDone) {
+                        SetupFlow(
+                            resumes = resumes,
+                            apps = allApps.filter { it.pkg != packageName }.sortedBy { it.label.lowercase() },
+                            iconFor = appsRepo::icon,
+                            actions = setupActions,
+                            onFinished = { lifecycleScope.launch { prefs.setSetupDone() } },
+                        )
+                    } else if (settingsLoaded) Shell(current = screen, onRail = ::onRail) {
                         Crossfade(targetState = screen, animationSpec = tween(150), label = "screen") { s ->
                             when (s) {
                                 Screen.HOME -> HomeScreen(
@@ -155,6 +166,16 @@ class MainActivity : ComponentActivity() {
             requestLocation = ::requestLocation,
             openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
             openAndroidSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_SETTINGS) },
+        )
+    }
+
+    private val setupActions by lazy {
+        SetupActions(
+            openHomeSettings = settingsActions.openHomeSettings,
+            requestLocation = ::requestLocation,
+            openMediaAccess = settingsActions.openMediaAccess,
+            assign = { slot, pkg -> lifecycleScope.launch { prefs.setSlot(slot, pkg) } },
+            savePlace = settingsActions.savePlace,
         )
     }
 
