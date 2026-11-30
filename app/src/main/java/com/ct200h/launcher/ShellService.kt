@@ -110,11 +110,11 @@ class ShellService : AccessibilityService() {
         // once for the eye while Android is still bringing the home screen forward over it
         val lid = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY; visibility = View.GONE }
         val lidParams = WindowManager.LayoutParams(
-            frame.right - frame.left, frame.bottom - frame.top, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            bounds.width(), bounds.height(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.START or Gravity.TOP; x = frame.left; y = frame.top }
+        ).apply { gravity = Gravity.START or Gravity.TOP; x = 0; y = 0 }
         runCatching { getSystemService(WindowManager::class.java).addView(lid, lidParams); cover = lid }
         adorn(adornWanted)
         try { getSystemService(WindowManager::class.java).addView(box, params); pill = box}

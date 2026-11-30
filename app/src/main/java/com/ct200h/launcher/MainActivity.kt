@@ -155,34 +155,64 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun afterFrames(count: Int, then: () -> Unit) {
+        if (count <= 0) { then(); return }
+        android.view.Choreographer.getInstance().postFrameCallback { afterFrames(count - 1, then) }
+    }
+
+    /** A picture of this whole screen as it is drawn now; with [hole], the map's frame is left clear. Null if it cannot be taken. */
+    private fun snapshot(hole: Boolean, then: (android.graphics.Bitmap?) -> Unit) {
+        val w = window.decorView.width; val h = window.decorView.height
+        val picture = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
+        if (picture == null || w == 0) { then(null); return }
+        runCatching {
+            android.view.PixelCopy.request(window, picture, { result ->
+                if (result != android.view.PixelCopy.SUCCESS) then(null) else {
+                    if (hole) {
+                        val f = com.ct200h.launcher.launch.navFrame(w, h)
+                        android.graphics.Canvas(picture).drawRect(
+                            f.left.toFloat(), f.top.toFloat(), f.right.toFloat(), f.bottom.toFloat(),
+                            android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) },
+                        )
+                    }
+                    then(picture)
+                }
+            }, android.os.Handler(mainLooper))
+        }.onFailure { then(null) }
+    }
+
     /**
-     * Puts the map away with nothing in between. This screen has already drawn what comes next, underneath
-     * the map's window; a picture of that is laid over the map, then this screen is brought forward
-     * (which takes Android a moment), then the picture is taken away. If the picture cannot be taken,
-     * this screen is simply brought forward.
+     * Makes a change that takes the map off screen, so that the eye sees one switch and nothing else.
+     * First a picture of this screen as it is now is held over everything (with the map showing through
+     * it), so nothing appears to move. Under that, the change is made and drawn. Then the picture is
+     * swapped for one of the new screen, in a single step, and this screen is brought forward beneath it.
      */
+    private fun leaving(change: () -> Unit) {
+        if (!navFront || ShellService.instance == null) { change(); return }
+        snapshot(hole = true) { before ->
+            if (before == null) { change(); return@snapshot }
+            ShellService.cover(before)
+            held = true
+            afterFrames(2) { change() }
+            // never leave the picture up if something goes wrong
+            lifecycleScope.launch { kotlinx.coroutines.delay(1500); if (held) { held = false; ShellService.cover(null) } }
+        }
+    }
+    private var held = false
+
+    /** Called once the change has been made: swaps in the picture of the new screen and brings this screen forward. */
     private fun leaveMap() {
         fun forward() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             overridePendingTransition(0, 0)
-            lifecycleScope.launch { kotlinx.coroutines.delay(900); ShellService.cover(null) }
+            lifecycleScope.launch { kotlinx.coroutines.delay(900); held = false; ShellService.cover(null) }
         }
-        val frame = com.ct200h.launcher.launch.navFrame(window.decorView.width, window.decorView.height)
-        val picture = runCatching {
-            android.graphics.Bitmap.createBitmap(frame.right - frame.left, frame.bottom - frame.top, android.graphics.Bitmap.Config.ARGB_8888)
-        }.getOrNull()
-        if (picture == null) { forward(); return }
-        // two frames, so what is copied is the new screen and not the one being left
-        val frames = android.view.Choreographer.getInstance()
-        frames.postFrameCallback { frames.postFrameCallback {
-            runCatching {
-                android.view.PixelCopy.request(
-                    window, android.graphics.Rect(frame.left, frame.top, frame.right, frame.bottom), picture,
-                    { result -> if (result == android.view.PixelCopy.SUCCESS && !navFront) ShellService.cover(picture); forward() },
-                    android.os.Handler(mainLooper),
-                )
-            }.onFailure { forward() }
-        } }
+        afterFrames(2) {
+            snapshot(hole = false) { after ->
+                if (after != null && !navFront) ShellService.cover(after)
+                forward()
+            }
+        }
     }
 
     private fun openApp(pkg: String): Boolean {
@@ -432,8 +462,8 @@ class MainActivity : ComponentActivity() {
                     // a strip along the top opens the panel: tap it, or drag down from it
                     if (settingsLoaded && settings.setupDone && !panelOpen) Box(
                         Modifier.fillMaxWidth().padding(start = com.ct200h.launcher.ui.theme.u(8f)).height(com.ct200h.launcher.ui.theme.u(4.5f))
-                            .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 6f) panelOpen = true } }
-                            .pointerInput(Unit) { detectTapGestures { panelOpen = true } },
+                            .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 6f && !panelOpen) leaving { panelOpen = true } } }
+                            .pointerInput(Unit) { detectTapGestures { leaving { panelOpen = true } } },
                     )
                     androidx.compose.animation.AnimatedVisibility(
                         panelOpen,
@@ -528,9 +558,9 @@ class MainActivity : ComponentActivity() {
         if (railLit != null) lifecycleScope.launch { kotlinx.coroutines.delay(1400); railLit = null }
         when (item) {
             RailItem.HOME -> { if (screen == Screen.HOME) mapExpanded = false; screen = Screen.HOME }
-            RailItem.CAR -> screen = Screen.CAR
-            RailItem.APPS -> screen = Screen.APPS
-            RailItem.SETTINGS -> { focusAddress = null; screen = Screen.SETTINGS }
+            RailItem.CAR -> leaving { screen = Screen.CAR }
+            RailItem.APPS -> leaving { screen = Screen.APPS }
+            RailItem.SETTINGS -> leaving { focusAddress = null; screen = Screen.SETTINGS }
             RailItem.MUSIC -> openMusic()
             RailItem.PHONE -> openSlot(Slot.PHONE)
             RailItem.CAMERA -> openSlot(Slot.CAMERA)
@@ -603,7 +633,7 @@ class MainActivity : ComponentActivity() {
         if (isTopResumedActivity) {
             navFront = false; resumes++
             // this screen is in front now; give it a moment to be shown before the picture over it goes
-            lifecycleScope.launch { kotlinx.coroutines.delay(120); ShellService.cover(null) }
+            lifecycleScope.launch { kotlinx.coroutines.delay(120); held = false; ShellService.cover(null) }
         }
     }
 
