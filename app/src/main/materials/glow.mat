@@ -33,7 +33,7 @@ fragment {
         float edge = pow(1.0 - max(dot(n, v), 0.0), 2.6);
         float form = 0.10 + 0.62 * lit * lit + 0.85 * edge;
         // parts split into slots (the battery's cells) are only lit up to the level
-        float filled = mix(0.13, 1.0, step(getUV0().y, materialParams.level));
+        float filled = mix(0.13, 1.0, step(1.0 - getUV0().y, materialParams.level));
         float wave = 0.5 + 0.5 * sin(6.2831853 * (getUV0().x * materialParams.bands - materialParams.phase));
         float run = mix(1.0, 0.22 + 1.45 * wave * wave, materialParams.flow);
         // unlit parts are faint and see-through so they never hide a lit part behind them
