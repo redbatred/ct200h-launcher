@@ -1,10 +1,13 @@
 package com.ct200h.launcher
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.remember
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,9 +46,11 @@ import com.ct200h.launcher.ui.Screen
 import com.ct200h.launcher.ui.Shell
 import com.ct200h.launcher.ui.apps.AppsScreen
 import com.ct200h.launcher.ui.home.HomeScreen
-import com.ct200h.launcher.ui.theme.Label
+import com.ct200h.launcher.ui.settings.AppPicker
+import com.ct200h.launcher.ui.settings.SettingsActions
+import com.ct200h.launcher.ui.settings.SettingsScreen
+import com.ct200h.launcher.ui.settings.pickerTitle
 import com.ct200h.launcher.ui.theme.LocalU
-import com.ct200h.launcher.ui.theme.Palette
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private var pendingPick by mutableStateOf<Slot?>(null)
     private var focusAddress by mutableStateOf<Boolean?>(null)
     private var settings by mutableStateOf(Settings())
+    private var resumes by mutableStateOf(0)
+    private var openAfterPick = true
 
     private val prefs by lazy { Prefs(applicationContext) }
     private val appLauncher by lazy { AppLauncher(applicationContext) }
@@ -113,8 +120,25 @@ class MainActivity : ComponentActivity() {
                                     onOpen = { appLauncher.open(it) },
                                     onHide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, true) } },
                                 )
-                                Screen.SETTINGS -> Label("Settings", 2f, Palette.TextSecondary)
+                                Screen.SETTINGS -> SettingsScreen(
+                                    settings = settings,
+                                    labelFor = appsRepo::label,
+                                    mediaAccess = remember(resumes) { nowPlaying.hasAccess() },
+                                    locationAllowed = remember(resumes) { location.hasPermission() },
+                                    version = BuildConfig.VERSION_NAME,
+                                    focusAddress = focusAddress,
+                                    actions = settingsActions,
+                                )
                             }
+                        }
+                        pendingPick?.let { slot ->
+                            AppPicker(
+                                title = pickerTitle(slot),
+                                apps = allApps.filter { it.pkg != packageName }.sortedBy { it.label.lowercase() },
+                                iconFor = appsRepo::icon,
+                                onPick = { pkg -> assign(slot, pkg) },
+                                onDismiss = { pendingPick = null },
+                            )
                         }
                     }
                 }
@@ -122,7 +146,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val settingsActions by lazy {
+        SettingsActions(
+            pickSlot = { pendingPick = it; openAfterPick = false },
+            savePlace = { isHome, address -> lifecycleScope.launch { prefs.setPlace(isHome, address) } },
+            unhide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, false) } },
+            openMediaAccess = { appLauncher.openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+            requestLocation = ::requestLocation,
+            openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
+            openAndroidSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_SETTINGS) },
+        )
+    }
+
+    private val locationRequest =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            location.start()
+            resumes++
+        }
+
+    private fun requestLocation() = locationRequest.launch(
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    )
+
+    /** Saves the chosen app for a slot. Opens it too when the choice came from pressing a button. */
+    private fun assign(slot: Slot, pkg: String) {
+        pendingPick = null
+        lifecycleScope.launch { prefs.setSlot(slot, pkg) }
+        if (openAfterPick) appLauncher.open(pkg)
+        openAfterPick = true
+    }
+
     private fun onRail(item: RailItem) {
+        pendingPick = null
         when (item) {
             RailItem.HOME -> screen = Screen.HOME
             RailItem.APPS -> screen = Screen.APPS
@@ -171,6 +226,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         location.start()
         nowPlaying.refresh()
+        resumes++
     }
 
     override fun onStop() {
