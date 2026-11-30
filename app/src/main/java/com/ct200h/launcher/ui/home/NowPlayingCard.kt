@@ -5,6 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,10 +137,22 @@ private fun PlayCircle(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A tap target with no ripple. While a finger is on it, it dims and eases in a touch, so every
+ * button answers at once. Large surfaces pass [feedback] false.
+ */
 @Composable
-internal fun Modifier.plainClick(label: String, onClick: () -> Unit): Modifier =
-    this.clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        onClick = onClick,
-    ).semantics { contentDescription = label }
+internal fun Modifier.plainClick(label: String, onClick: () -> Unit): Modifier = plainClick(label, true, onClick)
+
+@Composable
+internal fun Modifier.plainClick(label: String, feedback: Boolean, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val down by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && feedback) 1f else 0f, androidx.compose.animation.core.tween(if (pressed) 60 else 180), label = "press",
+    )
+    return this
+        .graphicsLayer { alpha = 1f - 0.35f * down; scaleX = 1f - 0.03f * down; scaleY = 1f - 0.03f * down }
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        .semantics { contentDescription = label }
+}

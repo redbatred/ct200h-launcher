@@ -44,11 +44,11 @@ fun QuickPanel(
     shortcuts: List<Shortcut>, onClose: () -> Unit,
     recent: List<Shortcut> = emptyList(), notes: List<Shortcut> = emptyList(),
 ) {
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)).plainClick("Close panel", onClose)) {
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).plainClick("Close panel", feedback = false, onClick = onClose)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = u(9f)).padding(top = u(1.6f))
                 .clip(RoundedCornerShape(u(2f))).background(Palette.Card)
-                .plainClick("Panel") {}
+                .plainClick("Panel", feedback = false) {}
                 .padding(u(2.4f)),
             verticalArrangement = Arrangement.spacedBy(u(2.2f)),
         ) {

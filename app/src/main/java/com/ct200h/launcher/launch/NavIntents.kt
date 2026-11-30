@@ -8,6 +8,7 @@ const val GOOGLE_MAPS = "com.google.android.apps.maps"
 fun navigationUri(address: String, navPkg: String): String? {
     val trimmed = address.trim()
     if (trimmed.isEmpty()) return null
-    val q = URLEncoder.encode(trimmed, "UTF-8")
+    // a plus sign means a space only in web forms; map apps differ, and %20 is read the same by all
+    val q = URLEncoder.encode(trimmed, "UTF-8").replace("+", "%20")
     return if (navPkg == GOOGLE_MAPS) "google.navigation:q=$q" else "geo:0,0?q=$q"
 }

@@ -1,5 +1,7 @@
 package com.ct200h.launcher.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,17 +55,17 @@ private fun RailItem.isCurrent(screen: Screen) = when (this) {
 }
 
 @Composable
-fun Rail(current: Screen, onTap: (RailItem) -> Unit) {
+fun Rail(current: Screen, lit: RailItem?, onTap: (RailItem) -> Unit) {
     Column(
         modifier = Modifier.width(u(8.4f)).fillMaxHeight().padding(vertical = u(2.4f)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(u(1f)),
     ) {
         RailItem.entries.filter { it != RailItem.SETTINGS }.forEach { item ->
-            RailButton(item, item.isCurrent(current)) { onTap(item) }
+            RailButton(item, if (lit != null) item == lit else item.isCurrent(current)) { onTap(item) }
         }
         Spacer(Modifier.weight(1f))
-        RailButton(RailItem.SETTINGS, RailItem.SETTINGS.isCurrent(current)) { onTap(RailItem.SETTINGS) }
+        RailButton(RailItem.SETTINGS, lit == null && RailItem.SETTINGS.isCurrent(current)) { onTap(RailItem.SETTINGS) }
     }
 }
 
@@ -71,11 +73,14 @@ fun Rail(current: Screen, onTap: (RailItem) -> Unit) {
 private fun RailButton(item: RailItem, active: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    // the highlight and the icon ease between states, so a selection is seen to move
+    val back by animateColorAsState(if (active || pressed) Palette.RailActive else Color.Transparent, tween(160), label = "back")
+    val tint by animateColorAsState(if (active) Color.White else Palette.RailIdle, tween(160), label = "tint")
     Box(
         modifier = Modifier
             .size(u(5.2f))
             .clip(RoundedCornerShape(u(1.5f)))
-            .background(if (active || pressed) Palette.RailActive else Color.Transparent)
+            .background(back)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .semantics { contentDescription = item.label },
         contentAlignment = Alignment.Center,
@@ -84,7 +89,7 @@ private fun RailButton(item: RailItem, active: Boolean, onClick: () -> Unit) {
             imageVector = item.icon(),
             contentDescription = null,
             modifier = Modifier.size(u(2.5f)),
-            colorFilter = ColorFilter.tint(if (active) Color.White else Palette.RailIdle),
+            colorFilter = ColorFilter.tint(tint),
         )
     }
 }

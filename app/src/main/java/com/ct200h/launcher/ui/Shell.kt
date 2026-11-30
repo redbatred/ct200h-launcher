@@ -15,9 +15,9 @@ import com.ct200h.launcher.ui.theme.u
 
 /** The fixed rail, the content area beside it, and the bar along the bottom. */
 @Composable
-fun Shell(current: Screen, onRail: (RailItem) -> Unit, bar: @Composable () -> Unit, content: @Composable () -> Unit) {
+fun Shell(current: Screen, lit: RailItem?, onRail: (RailItem) -> Unit, bar: @Composable () -> Unit, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxSize().background(Palette.Background)) {
-        Rail(current, onRail)
+        Rail(current, lit, onRail)
         Column(
             Modifier.fillMaxSize().padding(start = u(0.4f), top = u(2.3f), end = u(2.6f), bottom = u(1.6f)),
             verticalArrangement = Arrangement.spacedBy(u(1.4f)),

@@ -39,8 +39,10 @@ class Connectivity(context: Context) {
     }
 
     private fun current(): Boolean = try {
-        manager.getNetworkCapabilities(manager.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        // joined to a network is not enough: a hotspot with no data would count. Validated means it really reaches the internet
+        manager.getNetworkCapabilities(manager.activeNetwork)?.let {
+            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } == true
     } catch (e: Exception) {
         false
     }

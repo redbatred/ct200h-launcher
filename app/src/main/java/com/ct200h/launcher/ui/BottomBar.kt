@@ -33,6 +33,7 @@ import com.ct200h.launcher.ui.theme.u
 class BarActions(
     val onPrev: () -> Unit, val onPlayPause: () -> Unit, val onNext: () -> Unit,
     val onQuieter: () -> Unit, val onLouder: () -> Unit,
+    val onOpenMusic: () -> Unit, val onOpenCar: () -> Unit,
 )
 
 /**
@@ -48,15 +49,16 @@ fun BottomBar(now: NowPlaying?, speedKmh: Double?, limit: Int?, volume: Float, a
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Glyph(AppIcons.Prev, "Previous track", actions.onPrev)
-            Glyph(if (now?.playing == true) AppIcons.Pause else AppIcons.Play, if (now?.playing == true) "Pause music" else "Play music", actions.onPlayPause)
+            Glyph(if (now?.playing == true) AppIcons.Pause else AppIcons.Play, if (now?.playing == true) "Pause music" else "Play music", if (now == null) actions.onOpenMusic else actions.onPlayPause)
             Glyph(AppIcons.Next, "Next track", actions.onNext)
             Spacer(Modifier.width(u(1f)))
-            Column(Modifier.weight(1f)) {
+            // the track opens the music app, the speed opens the car
+            Column(Modifier.weight(1f).plainClick("Open music app", onClick = actions.onOpenMusic)) {
                 Label(now?.title ?: "Nothing playing", 1.5f, if (now == null) Palette.TextSecondary else Palette.TextPrimary, FontWeight.Medium, maxLines = 1)
                 if (now != null && now.artist.isNotBlank()) Label(now.artist, 1.25f, Palette.TextSecondary, maxLines = 1)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.plainClick("Open car screen", onClick = actions.onOpenCar), verticalAlignment = Alignment.CenterVertically) {
             Label(speedText(speedKmh), 2.6f, if (overLimit(speedKmh, limit)) Palette.Accent else Palette.TextPrimary, FontWeight.SemiBold)
             Spacer(Modifier.width(u(0.6f)))
             Label("km/h", 1.25f, Palette.TextSecondary)

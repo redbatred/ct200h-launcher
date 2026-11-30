@@ -112,6 +112,8 @@ class MainActivity : ComponentActivity() {
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
     private var panelOpen by mutableStateOf(false)
+    /** The rail button just tapped that opens something outside this screen; lit until that has opened. */
+    private var railLit by mutableStateOf<RailItem?>(null)
     private var recentApps by mutableStateOf(listOf<String>())
     private fun openApp(pkg: String): Boolean {
         val opened = appLauncher.open(pkg)
@@ -230,13 +232,14 @@ class MainActivity : ComponentActivity() {
                             actions = setupActions,
                             onFinished = { lifecycleScope.launch { prefs.setSetupDone() } },
                         )
-                    } else if (settingsLoaded) Box(Modifier.fillMaxSize()) { Shell(current = screen, onRail = ::onRail, bar = {
+                    } else if (settingsLoaded) Box(Modifier.fillMaxSize()) { Shell(current = screen, lit = railLit ?: when (pendingPick) { Slot.MUSIC -> RailItem.MUSIC; Slot.PHONE -> RailItem.PHONE; Slot.CAMERA -> RailItem.CAMERA; else -> null }, onRail = ::onRail, bar = {
                         com.ct200h.launcher.ui.BottomBar(
                             now = now, speedKmh = carState.readings.speedKmh ?: fix?.speedKmh, limit = limit, volume = volume,
                             actions = com.ct200h.launcher.ui.BarActions(
                                 onPrev = nowPlaying::previous, onPlayPause = nowPlaying::playPause, onNext = nowPlaying::next,
                                 onQuieter = { nudgeVolume(android.media.AudioManager.ADJUST_LOWER) },
                                 onLouder = { nudgeVolume(android.media.AudioManager.ADJUST_RAISE) },
+                                onOpenMusic = { onRail(RailItem.MUSIC) }, onOpenCar = { onRail(RailItem.CAR) },
                             ),
                         )
                     }) {
@@ -397,6 +400,8 @@ class MainActivity : ComponentActivity() {
 
     private fun onRail(item: RailItem) {
         pendingPick = null
+        railLit = if (item == RailItem.MUSIC || item == RailItem.PHONE || item == RailItem.CAMERA) item else null
+        if (railLit != null) lifecycleScope.launch { kotlinx.coroutines.delay(1400); railLit = null }
         when (item) {
             RailItem.HOME -> { if (screen == Screen.HOME) mapExpanded = false; screen = Screen.HOME }
             RailItem.CAR -> screen = Screen.CAR
