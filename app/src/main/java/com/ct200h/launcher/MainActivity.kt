@@ -123,31 +123,43 @@ class MainActivity : ComponentActivity() {
     private var windowedNav by mutableStateOf<String?>(null)
 
     /** Touching the rail brings this screen forward, which already covers the window; just note that it is away. */
-    private fun hideNav() { windowedNav = null; ShellService.framed = null }
+    private fun hideNav() = Unit
 
     /** The bottom bar and the cards need nothing extra: [syncNav] brings the map back after any touch here. */
     private fun keepNav(action: () -> Unit): () -> Unit = action
 
+    private var navLaunchedAt = 0L
+
     /**
-     * Where the unit can show apps in a window, Google Maps is the home screen's map: it is put
-     * in the frame whenever the home screen is showing with nothing over it, and covered again
-     * whenever something else is.
+     * Where the unit can show apps in a window, Google Maps is the home screen's map. Its window
+     * sits above this screen only while the home screen shows with nothing over it. Any touch on
+     * this screen brings this screen forward and so covers the window; if the home screen is still
+     * what is showing, the window is put straight back. It is never opened for any other screen,
+     * and if one was on its way when the screen changed, this screen is brought forward over it.
      */
     private fun syncNav() {
         if (!appLauncher.windowsAllowed()) return
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         val want = screen == Screen.HOME && !panelOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
         if (want) {
-            if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; ShellService.framed = nav; mapExpanded = false }
-        } else if (windowedNav != null) {
-            hideNav()
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            if (appLauncher.open(nav, frameFor(nav))) {
+                windowedNav = nav; ShellService.framed = nav; mapExpanded = false
+                navLaunchedAt = android.os.SystemClock.elapsedRealtime()
+            }
+        } else {
+            ShellService.framed = null
+            if (android.os.SystemClock.elapsedRealtime() - navLaunchedAt < 1500) {
+                navLaunchedAt = 0L
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            }
         }
     }
 
     private fun openApp(pkg: String): Boolean {
+        val framed = frameFor(pkg) != null && appLauncher.windowsAllowed()
+        if (framed) screen = Screen.HOME
         val opened = appLauncher.open(pkg, frameFor(pkg))
-        if (opened && frameFor(pkg) != null && appLauncher.windowsAllowed()) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false }
+        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navLaunchedAt = android.os.SystemClock.elapsedRealtime() }
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -289,7 +301,10 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             // after any change of screen, or any touch that brought this screen forward, settle the map
             androidx.compose.runtime.LaunchedEffect(screen, panelOpen, pendingPick, introDone, settingsLoaded, resumes) {
-                kotlinx.coroutines.delay(450)
+                kotlinx.coroutines.delay(16)
+                syncNav()
+                // a window that was already on its way can land after the screen has changed; look once more
+                kotlinx.coroutines.delay(700)
                 syncNav()
             }
             // get the icons ready as soon as the list of apps is known
@@ -521,7 +536,7 @@ class MainActivity : ComponentActivity() {
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
-        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav }
+        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navLaunchedAt = android.os.SystemClock.elapsedRealtime() }
     }
 
     private val clockReceiver = object : BroadcastReceiver() {

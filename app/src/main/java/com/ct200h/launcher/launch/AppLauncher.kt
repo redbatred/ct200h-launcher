@@ -55,10 +55,12 @@ class AppLauncher(private val context: Context) {
     fun openSystem(action: String): Boolean = start(Intent(action))
 
     private fun start(intent: Intent, frame: Frame? = null): Boolean = try {
-        val options = if (frame != null && windowsAllowed()) android.app.ActivityOptions.makeBasic().apply {
+        // no slide or fade: the window should simply be there
+        val options = if (frame != null && windowsAllowed()) android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).apply {
             launchBounds = android.graphics.Rect(frame.left, frame.top, frame.right, frame.bottom)
         }.toBundle().apply {
-            // the public kit has no call for this, but Android reads it from the options it is handed: a free window
+            // the public kit has no call for this, but Android reads it from the options it is handed: a free window.
+            // (Keeping it above the home screen was tried; Android then gives no way to put it away again.)
             putInt("android.activity.windowingMode", 5)
         } else null
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
