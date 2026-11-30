@@ -24,6 +24,8 @@ data class Settings(
     val plugAddress: String? = null,
     val plugName: String? = null,
     val trips: List<com.ct200h.launcher.car.PastTrip> = emptyList(),
+    val nightDim: Boolean = true,
+    val speedLimit: Boolean = true,
 )
 
 private val Context.store by preferencesDataStore("launcher")
@@ -38,6 +40,8 @@ class Prefs(private val context: Context) {
     private val plugAddressKey = stringPreferencesKey("plug_address")
     private val plugNameKey = stringPreferencesKey("plug_name")
     private val tripsKey = stringPreferencesKey("trips")
+    private val nightDimKey = booleanPreferencesKey("night_dim")
+    private val speedLimitKey = booleanPreferencesKey("speed_limit")
 
     val settings: Flow<Settings> = context.store.data
         .catch { emit(emptyPreferences()) }
@@ -54,6 +58,8 @@ class Prefs(private val context: Context) {
                 plugAddress = p[plugAddressKey],
                 plugName = p[plugNameKey],
                 trips = com.ct200h.launcher.car.decodeTrips(p[tripsKey]),
+                nightDim = p[nightDimKey] ?: true,
+                speedLimit = p[speedLimitKey] ?: true,
             )
         }
 
@@ -84,6 +90,9 @@ class Prefs(private val context: Context) {
             )
         }
     }
+
+    suspend fun setNightDim(on: Boolean) { context.store.edit { it[nightDimKey] = on } }
+    suspend fun setSpeedLimit(on: Boolean) { context.store.edit { it[speedLimitKey] = on } }
 
     suspend fun setSetupDone() {
         context.store.edit { it[setupKey] = true }

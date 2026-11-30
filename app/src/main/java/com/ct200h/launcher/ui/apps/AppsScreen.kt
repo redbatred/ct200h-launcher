@@ -47,8 +47,26 @@ fun AppsScreen(
         return
     }
     var menuFor by remember { mutableStateOf<String?>(null) }
-    LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxSize()) {
-        items(apps, key = { it.pkg }) { app ->
+    var query by remember { mutableStateOf("") }
+    val shown = remember(apps, query) { com.ct200h.launcher.apps.searchApps(apps, query) }
+    Column(Modifier.fillMaxSize()) {
+    // a search box along the top; typing narrows the grid as you go
+    Box(
+        Modifier.fillMaxWidth().padding(start = u(1.2f), end = u(1.2f), bottom = u(1.2f)).height(u(5f))
+            .clip(RoundedCornerShape(u(1.5f))).background(Palette.Card).padding(horizontal = u(1.8f)),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (query.isEmpty()) Label("Search apps", 1.6f, Palette.TextSecondary)
+        androidx.compose.foundation.text.BasicTextField(
+            value = query, onValueChange = { query = it }, singleLine = true,
+            textStyle = com.ct200h.launcher.ui.theme.textStyle(1.6f, Palette.TextPrimary, FontWeight.Normal),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Palette.TextPrimary),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (shown.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Label("No app with that name", 1.7f, Palette.TextSecondary) }
+    else LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxSize()) {
+        items(shown, key = { it.pkg }) { app ->
             Box(Modifier.fillMaxWidth().height(u(13f)), contentAlignment = Alignment.Center) {
                 Column(
                     modifier = Modifier
@@ -80,4 +98,5 @@ fun AppsScreen(
             }
         }
     }
+}
 }

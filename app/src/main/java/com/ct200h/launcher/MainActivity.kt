@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
         ShellService.framed = nav
         ShellService.adorn(want)
         if (want && !navFront) {
-            ShellService.cover(null)
+            if (!awaitingMap) ShellService.cover(null)
             if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; mapExpanded = false }
         } else if (!want && navFront) {
             navFront = false
@@ -200,6 +200,17 @@ class MainActivity : ComponentActivity() {
     }
     private var held = false
 
+    /** Makes a change that brings the map on screen: the old screen is held as a picture until the map is in front. */
+    private fun arriving(change: () -> Unit) {
+        if (!appLauncher.windowsAllowed() || ShellService.instance == null || navFront) { change(); return }
+        snapshot(hole = false) { before ->
+            if (before != null) { ShellService.cover(before); held = true; awaitingMap = true }
+            change()
+            lifecycleScope.launch { kotlinx.coroutines.delay(1200); if (awaitingMap) { awaitingMap = false; held = false; ShellService.cover(null) } }
+        }
+    }
+    private var awaitingMap = false
+
     /** Called once the change has been made: swaps in the picture of the new screen and brings this screen forward. */
     private fun leaveMap() {
         fun forward() {
@@ -207,7 +218,7 @@ class MainActivity : ComponentActivity() {
             overridePendingTransition(0, 0)
             lifecycleScope.launch { kotlinx.coroutines.delay(900); held = false; ShellService.cover(null) }
         }
-        afterFrames(2) {
+        afterFrames(4) {
             snapshot(hole = false) { after ->
                 if (after != null && !navFront) ShellService.cover(after)
                 forward()
@@ -353,11 +364,11 @@ class MainActivity : ComponentActivity() {
             val carState by car.state.collectAsStateWithLifecycle()
             val limit by speedLimit.limit.collectAsStateWithLifecycle()
             val notesNow by com.ct200h.launcher.media.MediaListenerService.current.collectAsStateWithLifecycle()
-            androidx.compose.runtime.LaunchedEffect(fix, online) { speedLimit.update(fix, online) }
+            androidx.compose.runtime.LaunchedEffect(fix, online, settings.speedLimit) { if (settings.speedLimit) speedLimit.update(fix, online) }
             // dim the screen after dusk, by the sun's position where the car is
-            androidx.compose.runtime.LaunchedEffect(fix?.let { (it.lat * 10).toInt() to (it.lon * 10).toInt() }, clockMs / 600_000) {
+            androidx.compose.runtime.LaunchedEffect(fix?.let { (it.lat * 10).toInt() to (it.lon * 10).toInt() }, clockMs / 600_000, settings.nightDim) {
                 val at = fix ?: return@LaunchedEffect
-                val level = handBrightness ?: com.ct200h.launcher.status.brightnessFor(com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
+                val level = handBrightness ?: com.ct200h.launcher.status.brightnessFor(settings.nightDim && com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
                 if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
@@ -382,7 +393,7 @@ class MainActivity : ComponentActivity() {
                         )
                     } else if (settingsLoaded) Box(Modifier.fillMaxSize()) { Shell(current = screen, lit = railLit ?: when (pendingPick) { Slot.MUSIC -> RailItem.MUSIC; Slot.PHONE -> RailItem.PHONE; Slot.CAMERA -> RailItem.CAMERA; else -> null }, onRail = ::onRail, bar = {
                         com.ct200h.launcher.ui.BottomBar(
-                            now = now, speedKmh = carState.readings.speedKmh ?: fix?.speedKmh, limit = limit, volume = volume,
+                            now = now, speedKmh = carState.readings.speedKmh ?: fix?.speedKmh, limit = if (settings.speedLimit) limit else null, volume = volume,
                             actions = com.ct200h.launcher.ui.BarActions(
                                 onPrev = keepNav(nowPlaying::previous), onPlayPause = nowPlaying::playPause, onNext = nowPlaying::next,
                                 onQuieter = keepNav { nudgeVolume(android.media.AudioManager.ADJUST_LOWER) },
@@ -482,7 +493,7 @@ class MainActivity : ComponentActivity() {
                                 com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Auto brightness") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
                             ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
-                            onClose = { panelOpen = false },
+                            onClose = { if (screen == Screen.HOME) arriving { panelOpen = false } else panelOpen = false },
                             recent = recentApps.map { pkg -> com.ct200h.launcher.ui.Shortcut(appsRepo.label(pkg) ?: pkg) { openApp(pkg) } },
                             notes = notesNow.map { n ->
                                 com.ct200h.launcher.ui.Shortcut(listOf(appsRepo.label(n.pkg) ?: "", n.title, n.text).filter { it.isNotBlank() }.joinToString("   ")) {
@@ -507,6 +518,8 @@ class MainActivity : ComponentActivity() {
             pickSlot = { pendingPick = it; openAfterPick = false },
             savePlace = { isHome, address -> lifecycleScope.launch { prefs.setPlace(isHome, address) } },
             unhide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, false) } },
+            setNightDim = { on -> lifecycleScope.launch { prefs.setNightDim(on) } },
+            setSpeedLimit = { on -> lifecycleScope.launch { prefs.setSpeedLimit(on) } },
             openMediaAccess = { appLauncher.openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             requestLocation = ::requestLocation,
             openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
@@ -557,7 +570,7 @@ class MainActivity : ComponentActivity() {
         railLit = if (item == RailItem.MUSIC || item == RailItem.PHONE || item == RailItem.CAMERA) item else null
         if (railLit != null) lifecycleScope.launch { kotlinx.coroutines.delay(1400); railLit = null }
         when (item) {
-            RailItem.HOME -> { if (screen == Screen.HOME) mapExpanded = false; screen = Screen.HOME }
+            RailItem.HOME -> if (screen == Screen.HOME) mapExpanded = false else arriving { screen = Screen.HOME }
             RailItem.CAR -> leaving { screen = Screen.CAR }
             RailItem.APPS -> leaving { screen = Screen.APPS }
             RailItem.SETTINGS -> leaving { focusAddress = null; screen = Screen.SETTINGS }
@@ -630,6 +643,8 @@ class MainActivity : ComponentActivity() {
     /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
+        // the map has come to the front: let it be drawn, then take the held picture away
+        if (!isTopResumedActivity && awaitingMap) afterFrames(9) { awaitingMap = false; held = false; ShellService.cover(null) }
         if (isTopResumedActivity) {
             navFront = false; resumes++
             // this screen is in front now; give it a moment to be shown before the picture over it goes

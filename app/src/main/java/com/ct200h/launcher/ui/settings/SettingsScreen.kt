@@ -59,6 +59,8 @@ class SettingsActions(
     val requestBluetooth: () -> Unit,
     val choosePlug: (Plug) -> Unit,
     val openBluetoothSettings: () -> Boolean,
+    val setNightDim: (Boolean) -> Unit = {},
+    val setSpeedLimit: (Boolean) -> Unit = {},
 )
 
 private const val MISSING = "This unit does not offer this setting"
@@ -123,6 +125,10 @@ fun SettingsScreen(
             ) { notice = if (actions.openBluetoothSettings()) null else MISSING }
         }
 
+        Heading("Driving")
+        Row_("Dim the screen at night", if (settings.nightDim) "On" else "Off") { actions.setNightDim(!settings.nightDim) }
+        Divider()
+        Row_("Show the speed limit", if (settings.speedLimit) "On" else "Off") { actions.setSpeedLimit(!settings.speedLimit) }
         Heading("Hidden apps")
         if (settings.hidden.isEmpty()) {
             Row_("None", "", null)
