@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(Settings())
     private var resumes by mutableStateOf(0)
     private var settingsLoaded by mutableStateOf(false)
+    private var mapExpanded by mutableStateOf(false)
     private var introDone by mutableStateOf(introPlayed)
     private var clock by mutableStateOf(LocalDateTime.now())
     private var clockMs by mutableStateOf(System.currentTimeMillis())
@@ -100,7 +101,7 @@ class MainActivity : ComponentActivity() {
             val now by nowPlaying.state.collectAsStateWithLifecycle()
             val art by nowPlaying.artwork.collectAsStateWithLifecycle()
             val online by connectivity.online.collectAsStateWithLifecycle()
-            BackHandler { screen = Screen.HOME }
+            BackHandler { if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
                     if (settingsLoaded && !settings.setupDone) {
@@ -124,6 +125,9 @@ class MainActivity : ComponentActivity() {
                                     musicLabel = settings.slots[Slot.MUSIC]?.let(appsRepo::label) ?: "Music",
                                     home = settings.home,
                                     work = settings.work,
+                                    mapExpanded = mapExpanded,
+                                    onExpandMap = { mapExpanded = true },
+                                    onCollapseMap = { mapExpanded = false },
                                     onOpenNav = { openSlot(Slot.NAV) },
                                     onOpenMusic = ::openMusic,
                                     onPlayPause = nowPlaying::playPause,
@@ -215,7 +219,7 @@ class MainActivity : ComponentActivity() {
     private fun onRail(item: RailItem) {
         pendingPick = null
         when (item) {
-            RailItem.HOME -> screen = Screen.HOME
+            RailItem.HOME -> { if (screen == Screen.HOME) mapExpanded = false; screen = Screen.HOME }
             RailItem.APPS -> screen = Screen.APPS
             RailItem.SETTINGS -> { focusAddress = null; screen = Screen.SETTINGS }
             RailItem.MUSIC -> openMusic()
@@ -302,6 +306,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (screen == Screen.HOME) mapExpanded = false
             screen = Screen.HOME
             pendingPick = null
             openAfterPick = true

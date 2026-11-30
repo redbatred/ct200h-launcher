@@ -2,7 +2,11 @@ package com.ct200h.launcher.ui.home
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +37,9 @@ fun HomeScreen(
     musicLabel: String,
     home: Place,
     work: Place,
+    mapExpanded: Boolean,
+    onExpandMap: () -> Unit,
+    onCollapseMap: () -> Unit,
     onOpenNav: () -> Unit,
     onOpenMusic: () -> Unit,
     onPlayPause: () -> Unit,
@@ -50,10 +57,16 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(u(1.7f)),
     ) {
         TopLine(date, temp, time)
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(u(1.6f))) {
-            MapCard(fix, online, onOpenNav, Modifier.weight(1.62f).fillMaxHeight())
-            Column(
-                Modifier.weight(1f).fillMaxHeight(),
+        // The side column slides away as the map expands, and back as it closes.
+        val side by animateFloatAsState(if (mapExpanded) 0f else 1f, tween(200), label = "side")
+        Row(Modifier.fillMaxSize()) {
+            MapCard(
+                fix, online, mapExpanded, onExpandMap, onCollapseMap, onOpenNav,
+                Modifier.weight(1.62f).fillMaxHeight(),
+            )
+            if (side > 0.01f) Column(
+                Modifier.weight(side).fillMaxHeight().padding(start = u(1.6f) * side).alpha(side)
+                    .clipToBounds(),
                 verticalArrangement = Arrangement.spacedBy(u(1.6f)),
             ) {
                 NowPlayingCard(

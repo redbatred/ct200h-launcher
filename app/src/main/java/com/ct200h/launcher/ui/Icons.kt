@@ -21,6 +21,7 @@ object AppIcons {
         rect(4f, 14f, 6f, 6f, 1.5f), rect(14f, 14f, 6f, 6f, 1.5f),
     )
     val Settings = stroked("M4 7h10M18 7h2M4 17h2M10 17h10", circle(16f, 7f, 2f), circle(8f, 17f, 2f))
+    val Close = stroked("M6 6l12 12M18 6L6 18")
     val Search = stroked(circle(11f, 11f, 6f), "M16 16l4 4")
     val Home = stroked("M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z")
     val Work = stroked(rect(3f, 8f, 18f, 12f, 2f), "M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2")
