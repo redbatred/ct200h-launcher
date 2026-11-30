@@ -17,6 +17,15 @@ import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.ct200h.launcher.data.Prefs
+import com.ct200h.launcher.data.Settings
+import com.ct200h.launcher.launch.AppLauncher
+import com.ct200h.launcher.launch.Slot
+import com.ct200h.launcher.launch.Target
+import com.ct200h.launcher.launch.resolveMusic
+import com.ct200h.launcher.launch.resolveSlot
+import kotlinx.coroutines.launch
 import com.ct200h.launcher.ui.RailItem
 import com.ct200h.launcher.ui.Screen
 import com.ct200h.launcher.ui.Shell
@@ -27,11 +36,17 @@ import com.ct200h.launcher.ui.theme.Palette
 class MainActivity : ComponentActivity() {
 
     private var screen by mutableStateOf(Screen.HOME)
+    private var pendingPick by mutableStateOf<Slot?>(null)
+    private var settings by mutableStateOf(Settings())
+
+    private val prefs by lazy { Prefs(applicationContext) }
+    private val appLauncher by lazy { AppLauncher(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
+        lifecycleScope.launch { prefs.settings.collect { settings = it } }
         setContent {
             BackHandler { screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -55,9 +70,27 @@ class MainActivity : ComponentActivity() {
             RailItem.HOME -> screen = Screen.HOME
             RailItem.APPS -> screen = Screen.APPS
             RailItem.SETTINGS -> screen = Screen.SETTINGS
-            else -> Unit
+            RailItem.MUSIC -> go(resolveMusic(playingPackage(), settings.slots[Slot.MUSIC], appLauncher.installedPackages()))
+            RailItem.PHONE -> openSlot(Slot.PHONE)
+            RailItem.CAMERA -> openSlot(Slot.CAMERA)
         }
     }
+
+    private fun playingPackage(): String? = null
+
+    private fun openSlot(slot: Slot) =
+        go(resolveSlot(slot, settings.slots[slot], appLauncher.installedPackages()))
+
+    /** Opens the target app, or asks the owner to choose one when there is nothing to open. */
+    private fun go(target: Target) {
+        when (target) {
+            is Target.App -> if (!appLauncher.open(target.pkg)) pendingPick = slotOf(target.pkg)
+            is Target.Pick -> pendingPick = target.slot
+        }
+    }
+
+    private fun slotOf(pkg: String): Slot =
+        settings.slots.entries.firstOrNull { it.value == pkg }?.key ?: Slot.MUSIC
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

@@ -1,0 +1,69 @@
+package com.ct200h.launcher.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.ct200h.launcher.launch.GOOGLE_MAPS
+import com.ct200h.launcher.launch.Slot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+data class Place(val label: String, val address: String)
+
+data class Settings(
+    val slots: Map<Slot, String> = mapOf(Slot.MUSIC to "com.spotify.music", Slot.NAV to GOOGLE_MAPS),
+    val home: Place = Place("Home", ""),
+    val work: Place = Place("Work", ""),
+    val hidden: Set<String> = emptySet(),
+    val setupDone: Boolean = false,
+)
+
+private val Context.store by preferencesDataStore("launcher")
+
+class Prefs(private val context: Context) {
+
+    private fun slotKey(slot: Slot) = stringPreferencesKey("slot_" + slot.name.lowercase())
+    private val homeKey = stringPreferencesKey("home_address")
+    private val workKey = stringPreferencesKey("work_address")
+    private val hiddenKey = stringSetPreferencesKey("hidden")
+    private val setupKey = booleanPreferencesKey("setup_done")
+
+    val settings: Flow<Settings> = context.store.data
+        .catch { emit(emptyPreferences()) }
+        .map { p ->
+            val defaults = Settings()
+            val slots = defaults.slots.toMutableMap()
+            Slot.entries.forEach { s -> p[slotKey(s)]?.let { slots[s] = it } }
+            Settings(
+                slots = slots,
+                home = Place("Home", p[homeKey].orEmpty()),
+                work = Place("Work", p[workKey].orEmpty()),
+                hidden = p[hiddenKey].orEmpty(),
+                setupDone = p[setupKey] ?: false,
+            )
+        }
+
+    suspend fun setSlot(slot: Slot, pkg: String) {
+        context.store.edit { it[slotKey(slot)] = pkg }
+    }
+
+    suspend fun setPlace(isHome: Boolean, address: String) {
+        context.store.edit { it[if (isHome) homeKey else workKey] = address.trim() }
+    }
+
+    suspend fun setHidden(pkg: String, hidden: Boolean) {
+        context.store.edit {
+            val current = it[hiddenKey].orEmpty()
+            it[hiddenKey] = if (hidden) current + pkg else current - pkg
+        }
+    }
+
+    suspend fun setSetupDone() {
+        context.store.edit { it[setupKey] = true }
+    }
+}
