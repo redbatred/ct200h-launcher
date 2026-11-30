@@ -147,16 +147,42 @@ class MainActivity : ComponentActivity() {
         ShellService.framed = nav
         ShellService.adorn(want)
         if (want && !navFront) {
-            ShellService.cover(false)
+            ShellService.cover(null)
             if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; mapExpanded = false }
         } else if (!want && navFront) {
             navFront = false
-            // hide the map this instant; the lid comes off once this screen is actually in front
-            ShellService.cover(true)
-            lifecycleScope.launch { kotlinx.coroutines.delay(700); ShellService.cover(false) }
+            leaveMap()
+        }
+    }
+
+    /**
+     * Puts the map away with nothing in between. This screen has already drawn what comes next, underneath
+     * the map's window; a picture of that is laid over the map, then this screen is brought forward
+     * (which takes Android a moment), then the picture is taken away. If the picture cannot be taken,
+     * this screen is simply brought forward.
+     */
+    private fun leaveMap() {
+        fun forward() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             overridePendingTransition(0, 0)
+            lifecycleScope.launch { kotlinx.coroutines.delay(900); ShellService.cover(null) }
         }
+        val frame = com.ct200h.launcher.launch.navFrame(window.decorView.width, window.decorView.height)
+        val picture = runCatching {
+            android.graphics.Bitmap.createBitmap(frame.right - frame.left, frame.bottom - frame.top, android.graphics.Bitmap.Config.ARGB_8888)
+        }.getOrNull()
+        if (picture == null) { forward(); return }
+        // two frames, so what is copied is the new screen and not the one being left
+        val frames = android.view.Choreographer.getInstance()
+        frames.postFrameCallback { frames.postFrameCallback {
+            runCatching {
+                android.view.PixelCopy.request(
+                    window, android.graphics.Rect(frame.left, frame.top, frame.right, frame.bottom), picture,
+                    { result -> if (result == android.view.PixelCopy.SUCCESS && !navFront) ShellService.cover(picture); forward() },
+                    android.os.Handler(mainLooper),
+                )
+            }.onFailure { forward() }
+        } }
     }
 
     private fun openApp(pkg: String): Boolean {
@@ -362,7 +388,7 @@ class MainActivity : ComponentActivity() {
                                 )
                         AnimatedVisibility(
                             visible = screen != Screen.HOME,
-                            enter = fadeIn(tween(150)), exit = fadeOut(tween(if (appLauncher.windowsAllowed()) 0 else 150)),
+                            enter = fadeIn(tween(if (appLauncher.windowsAllowed()) 0 else 150)), exit = fadeOut(tween(if (appLauncher.windowsAllowed()) 0 else 150)),
                         ) {
                             val shown = remember { mutableStateOf(screen) }
                             if (screen != Screen.HOME) shown.value = screen
@@ -411,7 +437,7 @@ class MainActivity : ComponentActivity() {
                     )
                     androidx.compose.animation.AnimatedVisibility(
                         panelOpen,
-                        enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { -it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                        enter = if (appLauncher.windowsAllowed()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(0)) else androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { -it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
                         exit = if (appLauncher.windowsAllowed()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(0)) else androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(200)) { -it / 3 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
                     ) {
                         com.ct200h.launcher.ui.QuickPanel(
@@ -574,7 +600,11 @@ class MainActivity : ComponentActivity() {
     /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) { navFront = false; ShellService.cover(false); resumes++ }
+        if (isTopResumedActivity) {
+            navFront = false; resumes++
+            // this screen is in front now; give it a moment to be shown before the picture over it goes
+            lifecycleScope.launch { kotlinx.coroutines.delay(120); ShellService.cover(null) }
+        }
     }
 
     override fun onResume() {

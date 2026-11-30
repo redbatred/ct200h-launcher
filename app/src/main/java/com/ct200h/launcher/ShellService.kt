@@ -24,7 +24,7 @@ class ShellService : AccessibilityService() {
     private var pill: View? = null
     private var corners: View? = null
     private val catchers = mutableListOf<View>()
-    private var cover: View? = null
+    private var cover: android.widget.ImageView? = null
 
     companion object {
         /** The app the home screen is showing inside its own frame, if any. */
@@ -34,8 +34,16 @@ class ShellService : AccessibilityService() {
         /** What the home screen last asked for, kept so a service that starts later can catch up. */
         @Volatile var adornWanted = false
         fun adorn(on: Boolean) { adornWanted = on; instance?.adorn(on) }
-        /** Covers the frame with a plain card, or uncovers it. */
-        fun cover(on: Boolean) { instance?.cover?.visibility = if (on) View.VISIBLE else View.GONE }
+        /**
+         * Lays a picture of what the home screen is about to show over the frame, hiding the framed app
+         * with exactly what will replace it; or, with null, takes that picture away again.
+         */
+        fun cover(picture: android.graphics.Bitmap?) {
+            val lid = instance?.cover ?: return
+            if (picture != null) lid.setImageBitmap(picture)
+            lid.visibility = if (picture != null) View.VISIBLE else View.GONE
+            if (picture == null) lid.setImageDrawable(null)
+        }
     }
 
     override fun onServiceConnected() {
@@ -100,7 +108,7 @@ class ShellService : AccessibilityService() {
         }
         // a plain card the size of the frame, shown the instant the framed app has to go, so it is gone at
         // once for the eye while Android is still bringing the home screen forward over it
-        val lid = Corners(this, radius = bounds.width() / 100f * 2f, fill = 0xFF101317.toInt()).apply { visibility = View.GONE }
+        val lid = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY; visibility = View.GONE }
         val lidParams = WindowManager.LayoutParams(
             frame.right - frame.left, frame.bottom - frame.top, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
