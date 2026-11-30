@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.ct200h.launcher.car.CarState
+import com.ct200h.launcher.car.PastTrip
+import com.ct200h.launcher.car.pastTripText
 import com.ct200h.launcher.car.Drive
 import com.ct200h.launcher.car.Link
 import com.ct200h.launcher.car.consumptionText
@@ -61,7 +63,7 @@ internal fun carHeadline(state: CarState): Pair<String, String> = when (state.li
 }
 
 @Composable
-fun CarScreen(date: String, temp: String?, time: String, state: CarState, onResetTrip: () -> Unit) {
+fun CarScreen(date: String, temp: String?, time: String, state: CarState, trips: List<PastTrip>, onResetTrip: () -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u(1.7f))) {
         TopLine(date, temp, time)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(u(1.6f))) {
@@ -129,6 +131,20 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, onRese
                         Figure(consumptionText(state.trip.averageL100()), "Average", Modifier.weight(1f))
                         Figure(tempText(state.readings.coolantC), "Engine", Modifier.weight(1f))
                     }
+                if (trips.isNotEmpty()) Column(
+                    Modifier.weight(0.8f).fillMaxWidth()
+                        .clip(RoundedCornerShape(u(2f))).background(Palette.Card)
+                        .padding(horizontal = u(2f), vertical = u(1.4f)),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Label("Earlier trips", 1.4f, Palette.TextSecondary)
+                    trips.take(2).forEach { past ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label(pastTripText(past), 1.5f, Palette.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
+                            Label(past.l100?.let { "%.1f l/100".format(java.util.Locale.US, it) } ?: "", 1.4f, Palette.TextSecondary)
+                        }
+                    }
+                }
                 }
             }
         }

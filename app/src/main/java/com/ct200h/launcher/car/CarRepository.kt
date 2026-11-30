@@ -32,6 +32,7 @@ class CarRepository(
     plugAddress: Flow<String?>,
     private val gpsSpeedKmh: () -> Double?,
     scope: CoroutineScope,
+    private val onTripEnded: (Trip) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(CarState())
     val state: StateFlow<CarState> = _state
@@ -63,6 +64,7 @@ class CarRepository(
         scope.launch {
             var last = SystemClock.elapsedRealtime()
             var previousSpeed: Double? = null
+            var idleMs = 0L
             while (true) {
                 delay(1000)
                 val now = SystemClock.elapsedRealtime()
@@ -76,6 +78,9 @@ class CarRepository(
                     drive = inferDrive(readings.rpm, readings.speedKmh, previousSpeed),
                     trip = before.trip.advance(now - last, speed, readings.litresPerHour),
                 )
+                // a trip ends by itself once the car has stood still for a while
+                idleMs = if ((speed ?: 0.0) < 1.0) idleMs + (now - last).coerceAtMost(5_000) else 0L
+                if (tripOver(idleMs) && worthKeeping(_state.value.trip)) { onTripEnded(_state.value.trip); _state.value = _state.value.copy(trip = Trip()) }
                 previousSpeed = readings.speedKmh
                 last = now
             }
@@ -83,6 +88,7 @@ class CarRepository(
     }
 
     fun resetTrip() {
+        onTripEnded(_state.value.trip)
         _state.value = _state.value.copy(trip = Trip())
     }
 

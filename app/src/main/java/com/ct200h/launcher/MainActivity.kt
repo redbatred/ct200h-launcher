@@ -99,7 +99,19 @@ class MainActivity : ComponentActivity() {
             plugAddress = prefs.settings.map { it.plugAddress },
             gpsSpeedKmh = { location.fix.value?.speedKmh },
             scope = lifecycleScope,
+            onTripEnded = { trip -> lifecycleScope.launch { prefs.addTrip(trip, System.currentTimeMillis()) } },
         )
+    }
+    private val speedLimit by lazy { com.ct200h.launcher.status.SpeedLimitRepository(lifecycleScope) }
+    private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
+    private var volume by mutableStateOf(0f)
+    private fun readVolume() {
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        volume = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max
+    }
+    private fun nudgeVolume(direction: Int) {
+        runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, 0) }
+        readVolume()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +127,15 @@ class MainActivity : ComponentActivity() {
             val art by nowPlaying.artwork.collectAsStateWithLifecycle()
             val online by connectivity.online.collectAsStateWithLifecycle()
             val carState by car.state.collectAsStateWithLifecycle()
+            val limit by speedLimit.limit.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(fix, online) { speedLimit.update(fix, online) }
+            // dim the screen after dusk, by the sun's position where the car is
+            androidx.compose.runtime.LaunchedEffect(fix?.let { (it.lat * 10).toInt() to (it.lon * 10).toInt() }, clockMs / 600_000) {
+                val at = fix ?: return@LaunchedEffect
+                val level = com.ct200h.launcher.status.brightnessFor(com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
+                if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
+            }
+            androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             BackHandler { if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
@@ -126,7 +147,16 @@ class MainActivity : ComponentActivity() {
                             actions = setupActions,
                             onFinished = { lifecycleScope.launch { prefs.setSetupDone() } },
                         )
-                    } else if (settingsLoaded) Box(Modifier.fillMaxSize()) { Shell(current = screen, onRail = ::onRail) {
+                    } else if (settingsLoaded) Box(Modifier.fillMaxSize()) { Shell(current = screen, onRail = ::onRail, bar = {
+                        com.ct200h.launcher.ui.BottomBar(
+                            now = now, speedKmh = carState.readings.speedKmh ?: fix?.speedKmh, limit = limit, volume = volume,
+                            actions = com.ct200h.launcher.ui.BarActions(
+                                onPrev = nowPlaying::previous, onPlayPause = nowPlaying::playPause, onNext = nowPlaying::next,
+                                onQuieter = { nudgeVolume(android.media.AudioManager.ADJUST_LOWER) },
+                                onLouder = { nudgeVolume(android.media.AudioManager.ADJUST_RAISE) },
+                            ),
+                        )
+                    }) {
                         // Home stays alive underneath so its map is never rebuilt.
                         HomeScreen(
                                     date = formatDate(clock.toLocalDate()),
@@ -161,6 +191,7 @@ class MainActivity : ComponentActivity() {
                                     temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
                                     time = formatTime(clock.toLocalTime()),
                                     state = carState,
+                                    trips = settings.trips,
                                     onResetTrip = car::resetTrip,
                                 )
                                 else if (shown.value == Screen.APPS) AppsScreen(

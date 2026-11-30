@@ -23,6 +23,7 @@ data class Settings(
     val setupDone: Boolean = false,
     val plugAddress: String? = null,
     val plugName: String? = null,
+    val trips: List<com.ct200h.launcher.car.PastTrip> = emptyList(),
 )
 
 private val Context.store by preferencesDataStore("launcher")
@@ -36,6 +37,7 @@ class Prefs(private val context: Context) {
     private val setupKey = booleanPreferencesKey("setup_done")
     private val plugAddressKey = stringPreferencesKey("plug_address")
     private val plugNameKey = stringPreferencesKey("plug_name")
+    private val tripsKey = stringPreferencesKey("trips")
 
     val settings: Flow<Settings> = context.store.data
         .catch { emit(emptyPreferences()) }
@@ -51,6 +53,7 @@ class Prefs(private val context: Context) {
                 setupDone = p[setupKey] ?: false,
                 plugAddress = p[plugAddressKey],
                 plugName = p[plugNameKey],
+                trips = com.ct200h.launcher.car.decodeTrips(p[tripsKey]),
             )
         }
 
@@ -71,6 +74,15 @@ class Prefs(private val context: Context) {
 
     suspend fun setPlug(address: String, name: String) {
         context.store.edit { it[plugAddressKey] = address; it[plugNameKey] = name }
+    }
+
+    /** Adds a finished trip to the history, if it is long enough to count. */
+    suspend fun addTrip(trip: com.ct200h.launcher.car.Trip, nowMs: Long) {
+        context.store.edit { p ->
+            p[tripsKey] = com.ct200h.launcher.car.encodeTrips(
+                com.ct200h.launcher.car.logTrip(com.ct200h.launcher.car.decodeTrips(p[tripsKey]), trip, nowMs),
+            )
+        }
     }
 
     suspend fun setSetupDone() {
