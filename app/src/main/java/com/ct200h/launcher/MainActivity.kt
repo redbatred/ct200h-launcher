@@ -18,6 +18,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ct200h.launcher.apps.AppsRepository
+import com.ct200h.launcher.apps.visibleApps
+import com.ct200h.launcher.ui.apps.AppsScreen
 import com.ct200h.launcher.data.Prefs
 import com.ct200h.launcher.data.Settings
 import com.ct200h.launcher.launch.AppLauncher
@@ -41,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { Prefs(applicationContext) }
     private val appLauncher by lazy { AppLauncher(applicationContext) }
+    private val appsRepo by lazy { AppsRepository(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +53,7 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         lifecycleScope.launch { prefs.settings.collect { settings = it } }
         setContent {
+            val allApps by appsRepo.apps.collectAsStateWithLifecycle()
             BackHandler { screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
@@ -55,7 +61,12 @@ class MainActivity : ComponentActivity() {
                         Crossfade(targetState = screen, animationSpec = tween(150), label = "screen") { s ->
                             when (s) {
                                 Screen.HOME -> Label("Home", 2f, Palette.TextSecondary)
-                                Screen.APPS -> Label("Apps", 2f, Palette.TextSecondary)
+                                Screen.APPS -> AppsScreen(
+                                    apps = visibleApps(allApps, settings.hidden, packageName),
+                                    iconFor = appsRepo::icon,
+                                    onOpen = { appLauncher.open(it) },
+                                    onHide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, true) } },
+                                )
                                 Screen.SETTINGS -> Label("Settings", 2f, Palette.TextSecondary)
                             }
                         }
@@ -91,6 +102,16 @@ class MainActivity : ComponentActivity() {
 
     private fun slotOf(pkg: String): Slot =
         settings.slots.entries.firstOrNull { it.value == pkg }?.key ?: Slot.MUSIC
+
+    override fun onStart() {
+        super.onStart()
+        appsRepo.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        appsRepo.stop()
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
