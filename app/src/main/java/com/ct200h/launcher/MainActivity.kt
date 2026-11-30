@@ -147,9 +147,13 @@ class MainActivity : ComponentActivity() {
         ShellService.framed = nav
         ShellService.adorn(want)
         if (want && !navFront) {
+            ShellService.cover(false)
             if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; mapExpanded = false }
         } else if (!want && navFront) {
             navFront = false
+            // hide the map this instant; the lid comes off once this screen is actually in front
+            ShellService.cover(true)
+            lifecycleScope.launch { kotlinx.coroutines.delay(700); ShellService.cover(false) }
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             overridePendingTransition(0, 0)
         }
@@ -303,10 +307,6 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             // after any change of screen, or any touch that brought this screen forward, settle the map
             androidx.compose.runtime.LaunchedEffect(screen, panelOpen, pendingPick, introDone, settingsLoaded, resumes) {
-                // leaving the home screen: put the map away at once. Arriving: let this screen's own fade finish first,
-                // so the map never lands on top of what is still fading out
-                val arriving = screen == Screen.HOME && !panelOpen && pendingPick == null
-                kotlinx.coroutines.delay(if (arriving) 300 else 0)
                 syncNav()
             }
             // get the icons ready as soon as the list of apps is known
@@ -362,7 +362,7 @@ class MainActivity : ComponentActivity() {
                                 )
                         AnimatedVisibility(
                             visible = screen != Screen.HOME,
-                            enter = fadeIn(tween(150)), exit = fadeOut(tween(150)),
+                            enter = fadeIn(tween(150)), exit = fadeOut(tween(if (appLauncher.windowsAllowed()) 0 else 150)),
                         ) {
                             val shown = remember { mutableStateOf(screen) }
                             if (screen != Screen.HOME) shown.value = screen
@@ -412,7 +412,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.animation.AnimatedVisibility(
                         panelOpen,
                         enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { -it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-                        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(200)) { -it / 3 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+                        exit = if (appLauncher.windowsAllowed()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(0)) else androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(200)) { -it / 3 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
                     ) {
                         com.ct200h.launcher.ui.QuickPanel(
                             brightness = handBrightness ?: 1f,
@@ -574,7 +574,7 @@ class MainActivity : ComponentActivity() {
     /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) { navFront = false; resumes++ }
+        if (isTopResumedActivity) { navFront = false; ShellService.cover(false); resumes++ }
     }
 
     override fun onResume() {

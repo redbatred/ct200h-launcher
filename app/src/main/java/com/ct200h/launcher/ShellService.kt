@@ -24,6 +24,7 @@ class ShellService : AccessibilityService() {
     private var pill: View? = null
     private var corners: View? = null
     private val catchers = mutableListOf<View>()
+    private var cover: View? = null
 
     companion object {
         /** The app the home screen is showing inside its own frame, if any. */
@@ -33,6 +34,8 @@ class ShellService : AccessibilityService() {
         /** What the home screen last asked for, kept so a service that starts later can catch up. */
         @Volatile var adornWanted = false
         fun adorn(on: Boolean) { adornWanted = on; instance?.adorn(on) }
+        /** Covers the frame with a plain card, or uncovers it. */
+        fun cover(on: Boolean) { instance?.cover?.visibility = if (on) View.VISIBLE else View.GONE }
     }
 
     override fun onServiceConnected() {
@@ -95,6 +98,16 @@ class ShellService : AccessibilityService() {
             ).apply { gravity = Gravity.START or Gravity.TOP; x = area.left; y = area.top }
             runCatching { getSystemService(WindowManager::class.java).addView(pane, paneParams); catchers += pane }
         }
+        // a plain card the size of the frame, shown the instant the framed app has to go, so it is gone at
+        // once for the eye while Android is still bringing the home screen forward over it
+        val lid = Corners(this, radius = bounds.width() / 100f * 2f, fill = 0xFF101317.toInt()).apply { visibility = View.GONE }
+        val lidParams = WindowManager.LayoutParams(
+            frame.right - frame.left, frame.bottom - frame.top, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.START or Gravity.TOP; x = frame.left; y = frame.top }
+        runCatching { getSystemService(WindowManager::class.java).addView(lid, lidParams); cover = lid }
         adorn(adornWanted)
         try { getSystemService(WindowManager::class.java).addView(box, params); pill = box}
         catch (problem: Throwable) { android.util.Log.e("Shell", "control could not be added", problem) }
@@ -144,6 +157,8 @@ class ShellService : AccessibilityService() {
         corners = null
         catchers.forEach { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
         catchers.clear()
+        cover?.let { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
+        cover = null
         super.onDestroy()
     }
 
@@ -151,8 +166,11 @@ class ShellService : AccessibilityService() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
-    /** Fills everything outside a rounded rectangle with the home screen's black. */
-    private class Corners(context: Context, private val radius: Float) : View(context) {
+    /**
+     * Fills everything outside a rounded rectangle with the home screen's black. With [fill] set,
+     * also fills the inside with that colour, making a plain card.
+     */
+    private class Corners(context: Context, private val radius: Float, private val fill: Int? = null) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() }
         override fun onDraw(canvas: Canvas) {
             val p = Path().apply {
@@ -161,6 +179,7 @@ class ShellService : AccessibilityService() {
                 addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
             }
             canvas.drawPath(p, paint)
+            if (fill != null) canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
         }
     }
 
