@@ -2,8 +2,25 @@ package com.ct200h.launcher.ui.car
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -19,13 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.ct200h.launcher.R
 import com.ct200h.launcher.car.Drive
+import androidx.compose.ui.graphics.StrokeCap
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 private const val PICTURE_RATIO = 1800f / 1016f
@@ -50,59 +69,117 @@ private fun Tint.color(): Color = when (this) {
  * The car as a see-through render on black. The engine, motor and hybrid battery are lit
  * according to where power is going, the lit parts breathe slowly, and light runs along
  * the cable and shafts in the direction the energy is moving.
+ *
+ * Dragging sideways carries the view most of the way round the car. Left alone for a few seconds it
+ * glides back to its main angle, which is the only one the moving light is drawn for.
  */
 @Composable
 fun CarRender(drive: Drive, modifier: Modifier = Modifier) {
-    val clock = rememberInfiniteTransition(label = "car")
-    val travel by clock.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "travel",
+    val context = LocalContext.current
+    val frames = remember { TurntableFrames(context) }
+    val scope = rememberCoroutineScope()
+    val turns = remember { Animatable(0f).apply { updateBounds(0f, 1f) } }
+    var width by remember { mutableStateOf(0f) }
+    var touched by remember { mutableStateOf(0) }
+
+    val frame = if (frames.count > 0) frameFor(turns.value, frames.count) else 0
+    val home = frame == 0
+    val homeAlpha by animateFloatAsState(if (home) 1f else 0f, tween(350), label = "home")
+
+    // glide back to the main angle once the car has been left alone
+    LaunchedEffect(touched) {
+        if (touched == 0) return@LaunchedEffect
+        delay(6000)
+        turns.animateTo(0f, tween(1600, easing = FastOutSlowInEasing))
+    }
+
+    val drag = if (frames.count == 0) Modifier else Modifier.draggable(
+        rememberDraggableState { dx -> scope.launch { turns.snapTo(sweepAfterDrag(turns.value, dx, width)) } },
+        Orientation.Horizontal,
+        onDragStarted = { touched++ },
+        onDragStopped = { velocity ->
+            touched++
+            turns.animateDecay(-velocity / width.coerceAtLeast(1f) * 0.7f, exponentialDecay(frictionMultiplier = 2.2f))
+        },
     )
-    val breath by clock.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "breath",
-    )
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Box(Modifier.aspectRatio(PICTURE_RATIO)) {
-            Image(painterResource(R.drawable.car_ready), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            Crossfade(drive, Modifier.fillMaxSize(), animationSpec = tween(600), label = "mode") { shown ->
-                if (renderFor(shown) != R.drawable.car_ready) {
-                    val glow = 0.82f + 0.18f * sin(breath * 2f * Math.PI.toFloat())
-                    Image(
-                        painterResource(renderFor(shown)), null, Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit, alpha = glow,
-                    )
+
+    Box(modifier.then(drag), contentAlignment = Alignment.Center) {
+        Box(Modifier.aspectRatio(PICTURE_RATIO).onSizeChanged { width = it.width.toFloat() }) {
+            if (homeAlpha < 1f) {
+                TurnedCar(frames, Drive.READY, frame)
+                Crossfade(drive, Modifier.fillMaxSize(), animationSpec = tween(900), label = "turned") { shown ->
+                    if (folderFor(shown) != "ready") TurnedCar(frames, shown, frame)
                 }
-                val flows = flowsFor(shown)
-                if (flows.isNotEmpty()) Canvas(Modifier.fillMaxSize()) { flows.forEach { drawFlow(it, travel) } }
             }
+            if (homeAlpha > 0f) HomeCar(drive, Modifier.fillMaxSize().graphicsLayer { alpha = homeAlpha })
         }
     }
 }
 
-/** Streaks of light moving along one path, spaced evenly, fading in and out at its ends. */
-private fun DrawScope.drawFlow(flow: Flow, travel: Float) {
+/** The car from its main angle: the sharp pictures, breathing, with the moving light. */
+@Composable
+private fun HomeCar(drive: Drive, modifier: Modifier) {
+    val clock = rememberInfiniteTransition(label = "car")
+    val travel by clock.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing)), label = "travel",
+    )
+    val breath by clock.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "breath",
+    )
+    Box(modifier) {
+        Image(painterResource(R.drawable.car_ready), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Crossfade(drive, Modifier.fillMaxSize(), animationSpec = tween(900), label = "mode") { shown ->
+            if (renderFor(shown) != R.drawable.car_ready) {
+                Image(
+                    painterResource(renderFor(shown)), null,
+                    Modifier.fillMaxSize().graphicsLayer { alpha = 0.86f + 0.14f * sin(breath * 2f * PI.toFloat()) },
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            val flows = flowsFor(shown)
+            if (flows.isNotEmpty()) Canvas(Modifier.fillMaxSize()) { flows.forEach { drawFlow(it, travel) } }
+        }
+    }
+}
+
+/** One picture of the car from part way round. Keeps the last one up while the next loads. */
+@Composable
+private fun TurnedCar(frames: TurntableFrames, drive: Drive, frame: Int) {
+    var picture by remember(drive) { mutableStateOf(frames.cached(drive, frame)) }
+    LaunchedEffect(drive, frame) {
+        frames.load(drive, frame)?.let { picture = it }
+        for (step in 1..6) {
+            if (frame + step < frames.count) frames.load(drive, frame + step)
+            if (frame - step >= 0) frames.load(drive, frame - step)
+        }
+    }
+    picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+}
+
+/**
+ * Light running along one path as soft bands that travel from its first point to its last.
+ * The bands are one continuous wave, so the loop has no visible start or end.
+ */
+private fun DrawScope.drawFlow(flow: Flow, travel: Float, strength: Float = 1f) {
     val color = flow.tint.color()
     val length = pathLength(flow.path)
-    val streaks = (length / 0.07f).toInt().coerceIn(1, 4)
-    val white = flow.tint == Tint.ENGINE
-    val head = size.width * (if (white) 0.0045f else 0.0065f)
-    val strength = if (white) 0.32f else 0.55f
-    for (i in 0 until streaks) {
-        val t = (travel + i.toFloat() / streaks) % 1f
-        val ends = (minOf(t, 1f - t) / 0.12f).coerceIn(0f, 1f)
-        for (step in 0 until 14) {
-            val at = t - step * 0.0045f / length.coerceAtLeast(0.01f)
-            if (at < 0f) break
-            val p = pointAlong(flow.path, at)
-            val centre = Offset(p.x * size.width, p.y * size.height)
-            val fade = ends * (1f - step / 14f)
-            val radius = head * (1f - step / 22f)
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(color.copy(alpha = strength * fade), Color.Transparent), centre, radius * 2.6f,
-                ),
-                radius * 2.6f, centre, blendMode = BlendMode.Plus,
-            )
-            if (step < 5) drawCircle(Color.White.copy(alpha = (if (white) 0.6f else 0.9f) * fade), radius * 0.45f, centre, blendMode = BlendMode.Plus)
+    val bands = (length / 0.075f).toInt().coerceAtLeast(1)
+    val samples = (length * 420f).toInt().coerceIn(24, 120)
+    val width = size.width * (if (flow.tint == Tint.ENGINE) 0.006f else 0.008f)
+    var previous = pointAlong(flow.path, 0f)
+    for (i in 1..samples) {
+        val s = i.toFloat() / samples
+        val p = pointAlong(flow.path, s)
+        val wave = 0.5f + 0.5f * cos(2f * PI.toFloat() * (s * bands - travel))
+        val ends = (minOf(s, 1f - s) / 0.1f).coerceIn(0f, 1f)
+        val light = wave * wave * wave * ends * strength
+        if (light > 0.01f) {
+            val a = Offset(previous.x * size.width, previous.y * size.height)
+            val b = Offset(p.x * size.width, p.y * size.height)
+            drawLine(color.copy(alpha = 0.22f * light), a, b, width * 2.6f, StrokeCap.Round, blendMode = BlendMode.Plus)
+            drawLine(color.copy(alpha = 0.55f * light), a, b, width, StrokeCap.Round, blendMode = BlendMode.Plus)
+            drawLine(Color.White.copy(alpha = 0.7f * light * light), a, b, width * 0.35f, StrokeCap.Round, blendMode = BlendMode.Plus)
         }
+        previous = p
     }
 }

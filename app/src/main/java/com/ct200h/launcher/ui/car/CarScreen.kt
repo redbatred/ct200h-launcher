@@ -71,8 +71,8 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, onRese
                 )
                 val (headline, detail) = when {
                     live -> carHeadline(state)
-                    preview != null -> shown.label to "Preview. Tap the car for the next mode."
-                    else -> carHeadline(state).let { it.first to it.second + " Tap the car for a preview." }
+                    preview != null -> shown.label to "Preview. Tap for the next mode, drag to look round the car."
+                    else -> carHeadline(state).let { it.first to it.second + " Tap the car for a preview, drag to look round it." }
                 }
                 Column(Modifier.padding(start = u(1f), bottom = u(1.6f))) {
                     Label(headline, 2.6f, Palette.TextPrimary, FontWeight.Medium)
