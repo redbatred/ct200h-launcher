@@ -110,3 +110,21 @@ adb shell dpm remove-active-admin com.ct200h.launcher/.AdminReceiver
 
 If Android refuses the first command with a message about existing accounts, remove the
 accounts in the unit's settings, run the command, then sign in again.
+
+## Google Maps inside the home screen (optional)
+
+With this switched on, "Where to?" and the Home and Work buttons show Google Maps inside
+this home screen, between its rail and its bottom bar, instead of full screen. Run once
+over USB, then restart the unit:
+
+```bash
+adb shell settings put global enable_freeform_support 1
+```
+
+```bash
+adb shell settings put global force_resizable_activities 1
+```
+
+Tap anything on the rail to put Maps away; it keeps running, so directions carry on.
+If the unit ignores this, Maps simply opens full screen as before. To switch it off, run
+the same two commands with 0 in place of 1.

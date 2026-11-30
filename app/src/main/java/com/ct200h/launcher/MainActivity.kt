@@ -119,8 +119,24 @@ class MainActivity : ComponentActivity() {
     private fun frameFor(pkg: String): com.ct200h.launcher.launch.Frame? =
         if (pkg == settings.slots[Slot.NAV]) com.ct200h.launcher.launch.navFrame(window.decorView.width, window.decorView.height) else null
 
+    /** The navigation app currently shown in a window inside this screen, if any. */
+    private var windowedNav by mutableStateOf<String?>(null)
+
+    /** Touching the rail brings this screen forward, which already covers the window; just note that it is away. */
+    private fun hideNav() { windowedNav = null }
+
+    /**
+     * Touching the bottom bar also brings this screen forward. After the bar has done what was
+     * asked, the navigation window is brought back, exactly as it was.
+     */
+    private fun keepNav(action: () -> Unit): () -> Unit = {
+        action()
+        windowedNav?.let { pkg -> lifecycleScope.launch { kotlinx.coroutines.delay(60); appLauncher.open(pkg, frameFor(pkg)) } }
+    }
+
     private fun openApp(pkg: String): Boolean {
         val opened = appLauncher.open(pkg, frameFor(pkg))
+        if (opened && frameFor(pkg) != null && appLauncher.windowsAllowed()) windowedNav = pkg
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -267,9 +283,9 @@ class MainActivity : ComponentActivity() {
                         com.ct200h.launcher.ui.BottomBar(
                             now = now, speedKmh = carState.readings.speedKmh ?: fix?.speedKmh, limit = limit, volume = volume,
                             actions = com.ct200h.launcher.ui.BarActions(
-                                onPrev = nowPlaying::previous, onPlayPause = nowPlaying::playPause, onNext = nowPlaying::next,
-                                onQuieter = { nudgeVolume(android.media.AudioManager.ADJUST_LOWER) },
-                                onLouder = { nudgeVolume(android.media.AudioManager.ADJUST_RAISE) },
+                                onPrev = keepNav(nowPlaying::previous), onPlayPause = nowPlaying::playPause, onNext = nowPlaying::next,
+                                onQuieter = keepNav { nudgeVolume(android.media.AudioManager.ADJUST_LOWER) },
+                                onLouder = keepNav { nudgeVolume(android.media.AudioManager.ADJUST_RAISE) },
                                 onOpenMusic = { onRail(RailItem.MUSIC) }, onOpenCar = { onRail(RailItem.CAR) },
                             ),
                         )
@@ -291,8 +307,8 @@ class MainActivity : ComponentActivity() {
                                     onCollapseMap = { mapExpanded = false },
                                     onOpenNav = { openSlot(Slot.NAV) },
                                     onOpenMusic = ::openMusic,
-                                    onPlayPause = nowPlaying::playPause,
-                                    onNext = nowPlaying::next,
+                                    onPlayPause = keepNav(nowPlaying::playPause),
+                                    onNext = keepNav(nowPlaying::next),
                                     onPrev = nowPlaying::previous,
                                     onGo = ::navigate,
                                 )
@@ -432,6 +448,8 @@ class MainActivity : ComponentActivity() {
 
     private fun onRail(item: RailItem) {
         pendingPick = null
+        // any choice on the rail puts the windowed navigation app away first
+        hideNav()
         railLit = if (item == RailItem.MUSIC || item == RailItem.PHONE || item == RailItem.CAMERA) item else null
         if (railLit != null) lifecycleScope.launch { kotlinx.coroutines.delay(1400); railLit = null }
         when (item) {
@@ -474,6 +492,7 @@ class MainActivity : ComponentActivity() {
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
+        else if (appLauncher.windowsAllowed()) windowedNav = nav
     }
 
     private val clockReceiver = object : BroadcastReceiver() {

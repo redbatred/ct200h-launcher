@@ -57,9 +57,10 @@ class AppLauncher(private val context: Context) {
     private fun start(intent: Intent, frame: Frame? = null): Boolean = try {
         val options = if (frame != null && windowsAllowed()) android.app.ActivityOptions.makeBasic().apply {
             launchBounds = android.graphics.Rect(frame.left, frame.top, frame.right, frame.bottom)
-            // ask for a free window; the method is not in the public kit, so it is called by name and may be absent
-            runCatching { javaClass.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(this, 5) }
-        }.toBundle() else null
+        }.toBundle().apply {
+            // the public kit has no call for this, but Android reads it from the options it is handed: a free window
+            putInt("android.activity.windowingMode", 5)
+        } else null
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
         true
     } catch (e: Exception) {
