@@ -59,19 +59,25 @@ Install a newer APK the same way. Your settings are kept.
 
 The signing key is at `~/keys/ct200h.keystore`, with its password in `~/keys/ct200h-keystore.properties`. Updates must be signed with the same key. If the key is lost, a new version has to be installed fresh and set up again.
 
-## Removing Android's own pull-down bars (optional, recommended)
+## Keeping Android's own bars away (recommended)
 
-Out of the box, swiping from the top or bottom edge still shows Android's bars over the
-home screen. To switch off Android's pull-down so only this interface shows, make this
-home screen the unit's owner. Do this **before signing in to any Google account on the
-unit**, with the unit connected to the Mac by USB:
+Out of the box, swiping from the top or bottom edge shows Android's own bars over the
+home screen (on some units a strip of app icons along the bottom). To keep them away,
+make this home screen the unit's owner. Do this **before signing in to any Google
+account on the unit**, with the unit connected to the Mac by USB:
 
 ```bash
 adb shell dpm set-device-owner com.ct200h.launcher/.AdminReceiver
 ```
 
-After that, tap or drag down from the top of the screen to open this home screen's own
-panel (brightness, volume, Wi-Fi, Bluetooth, sound, display).
+What changes:
+
+- On this home screen nothing of Android's shows: no pull-down, no icon strip.
+- Tap or drag down from the top to open this home screen's own panel (brightness,
+  volume, Wi-Fi, Bluetooth, sound, display).
+- Every installed app still opens as usual, and the Home key brings this screen back.
+
+To undo it, open the panel and choose "Android bars".
 
 If Android refuses with a message about existing accounts, remove the accounts in the
 unit's settings, run the command, then sign in again.

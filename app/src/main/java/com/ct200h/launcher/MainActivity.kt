@@ -119,11 +119,47 @@ class MainActivity : ComponentActivity() {
         runCatching { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (share * max).toInt(), 0) }
         readVolume()
     }
-    /** As the unit's owner, switch off Android's own pull-down so only this interface shows. */
+    private val isOwner: Boolean
+        get() = getSystemService(android.app.admin.DevicePolicyManager::class.java)?.isDeviceOwnerApp(packageName) == true
+
+    /**
+     * As the unit's owner, keep Android's own bars away: no pull-down, no taskbar, no gesture strip.
+     * Every installed app stays allowed, so Maps, Spotify and the rest open as usual, and the
+     * Home key still brings this screen back.
+     */
     private fun ownTheBars() {
         val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
-        if (dpm.isDeviceOwnerApp(packageName)) runCatching {
-            dpm.setStatusBarDisabled(android.content.ComponentName(this, AdminReceiver::class.java), true)
+        if (!dpm.isDeviceOwnerApp(packageName)) return
+        val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+        runCatching {
+            dpm.setStatusBarDisabled(admin, true)
+            dpm.setLockTaskPackages(admin, packageManager.getInstalledApplications(0).map { it.packageName }.toTypedArray())
+            // on this screen nothing of Android's may appear; see [lendHome] for other apps
+            if (android.os.Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, android.app.admin.DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            if (am.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
+        }
+    }
+
+    /** While another app is in front, Android's Home control is allowed, so there is always a way back here. */
+    private fun lendHome() {
+        val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
+        if (!dpm.isDeviceOwnerApp(packageName) || android.os.Build.VERSION.SDK_INT < 28) return
+        runCatching {
+            dpm.setLockTaskFeatures(
+                android.content.ComponentName(this, AdminReceiver::class.java),
+                android.app.admin.DevicePolicyManager.LOCK_TASK_FEATURE_HOME or android.app.admin.DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS,
+            )
+        }
+    }
+
+    /** Hands the bars back to Android and gives up being the unit's owner. */
+    private fun releaseTheBars() {
+        val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
+        runCatching { stopLockTask() }
+        runCatching {
+            dpm.setStatusBarDisabled(android.content.ComponentName(this, AdminReceiver::class.java), false)
+            dpm.clearDeviceOwnerApp(packageName)
         }
     }
     private fun readVolume() {
@@ -265,7 +301,7 @@ class MainActivity : ComponentActivity() {
                                 com.ct200h.launcher.ui.Shortcut("Sound") { appLauncher.openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Auto brightness") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
-                            ),
+                            ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
                             onClose = { panelOpen = false },
                         )
                     }
@@ -394,12 +430,18 @@ class MainActivity : ComponentActivity() {
         connectivity.start()
     }
 
+    override fun onPause() {
+        super.onPause()
+        lendHome()
+    }
+
     override fun onResume() {
         super.onResume()
         location.start()
         nowPlaying.refresh()
         tickClock()
         ownTheBars()
+        hideSystemBars()
         readVolume()
         resumes++
     }
