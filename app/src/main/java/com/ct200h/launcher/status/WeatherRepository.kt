@@ -48,6 +48,6 @@ class WeatherRepository(private val fix: StateFlow<Fix?>, scope: CoroutineScope)
 
     private companion object {
         const val REFRESH_MS = 20 * 60 * 1000L
-        const val RETRY_MS = 2 * 60 * 1000L
+        const val RETRY_MS = 30 * 1000L
     }
 }
