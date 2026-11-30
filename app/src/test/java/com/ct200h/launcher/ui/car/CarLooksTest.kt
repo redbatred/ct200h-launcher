@@ -16,9 +16,9 @@ class CarLooksTest {
     @Test fun electricLightsTheBatteryPathNotTheEngine() =
         assertEquals(setOf(Part.BATTERY, Part.CABLE, Part.INVERTER, Part.MOTOR, Part.SHAFT), lit(Drive.ELECTRIC))
     @Test fun engineLightsTheEnginePathNotTheBattery() =
-        assertEquals(setOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.SHAFT), lit(Drive.ENGINE))
+        assertEquals(setOf(Part.TANK, Part.FUEL, Part.INTAKE, Part.ENGINE, Part.EXHAUST, Part.COOLANT, Part.RADIATOR, Part.MOTOR, Part.SHAFT), lit(Drive.ENGINE))
     @Test fun chargingLightsEngineAndBatteryButNotTheWheels() =
-        assertEquals(setOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY), lit(Drive.CHARGING))
+        assertEquals(setOf(Part.TANK, Part.FUEL, Part.INTAKE, Part.ENGINE, Part.EXHAUST, Part.COOLANT, Part.RADIATOR, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY), lit(Drive.CHARGING))
     @Test fun electricFlowsForwardAndRecoveryFlowsBack() {
         assertTrue(looksFor(Drive.ELECTRIC).getValue(Part.CABLE).flow > 0f)
         assertTrue(looksFor(Drive.ELECTRIC).getValue(Part.SHAFT).flow > 0f)
@@ -40,6 +40,10 @@ class CarLooksTest {
     @Test fun cellsFollowTheChargeAndAreAllLitWhenItIsUnknown() {
         assertEquals(0.62f, cellsLit(62.0), 0.0001f); assertEquals(1f, cellsLit(null), 0f)
         assertEquals(0f, cellsLit(-5.0), 0f); assertEquals(1f, cellsLit(140.0), 0f)
+    }
+    @Test fun airAndCoolantMoveOnlyWhenTheEngineRuns() {
+        assertTrue(looksFor(Drive.ENGINE).getValue(Part.INTAKE).flow > 0f); assertTrue(looksFor(Drive.ENGINE).getValue(Part.COOLANT).flow > 0f)
+        assertEquals(0f, looksFor(Drive.ELECTRIC).getValue(Part.INTAKE).flow, 0f); assertEquals(0f, looksFor(Drive.REGEN).getValue(Part.COOLANT).flow, 0f)
     }
     @Test fun recoveryUsesItsOwnColour() =
         assertEquals(RECOVERY_COLOUR, looksFor(Drive.REGEN).getValue(Part.BATTERY).colour)

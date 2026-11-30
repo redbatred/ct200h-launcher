@@ -138,7 +138,8 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             BackHandler { if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
-                CompositionLocalProvider(LocalU provides maxWidth / 100) {
+                val notice = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null
+                CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title) {
                     if (settingsLoaded && !settings.setupDone) {
                         SetupFlow(
                             resumes = resumes,

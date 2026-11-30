@@ -81,6 +81,8 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, trips:
                     ),
                 )
                 val (headline, detail) = when {
+                    // a notice takes the headline while it applies; the drive mode returns when it clears
+                    live && com.ct200h.launcher.car.notice(state.readings) != null -> com.ct200h.launcher.car.notice(state.readings)!!.let { it.title to it.detail }
                     live -> carHeadline(state)
                     preview != null -> shown.label to "Preview. Tap for the next mode, drag to look round the car."
                     else -> carHeadline(state).let { it.first to it.second + " Tap the car for a preview, drag to look round it." }

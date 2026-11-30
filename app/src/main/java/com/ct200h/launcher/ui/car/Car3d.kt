@@ -92,6 +92,7 @@ class Car3d(context: Context) {
     private var bodyLook: MaterialInstance? = null
     private var wheelLook: MaterialInstance? = null
     private var floorLook: MaterialInstance? = null
+    private var trimLook: MaterialInstance? = null
     private var road = 0f
     private var roadShown = 0f
     private var arrive = 0f
@@ -292,6 +293,13 @@ class Car3d(context: Context) {
         wheel.setParameter("fill", 0f)
         wheelLook = wheel
         val transforms = engine.transformManager
+        // grille, badges and fog lamp rings: fine bright lines on the body, drawn like the wheels
+        val trim = xray.createInstance().also { owned += it }
+        trim.setParameter("paint", silver, TextureSampler())
+        trim.setParameter("tint", 0.86f, 0.90f, 1.0f)
+        trim.setParameter("rim", 0f); trim.setParameter("fill", 0f)
+        trimLook = trim
+        if (car.getFirstEntityByName("trim") != 0) dress(car, "trim", trim)
         for (name in listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")) {
             dress(car, name, wheel)
             val entity = car.getFirstEntityByName(name)
@@ -376,6 +384,7 @@ class Car3d(context: Context) {
         cellsShown = ease(cellsShown, cells, 2f, dt)
         parts[Part.BATTERY]?.setParameter("level", cellsShown)
         wheelLook?.let { it.setParameter("rim", 0.42f * intro); it.setParameter("fill", 0.05f * intro) }
+        trimLook?.let { it.setParameter("rim", 0.40f * intro); it.setParameter("fill", 0.26f * intro) }
         clock += dt
 
         // a new mode spreads along the path the energy takes rather than switching all at once
@@ -445,6 +454,7 @@ class Car3d(context: Context) {
         val reach = DISTANCE + 2.4 * away
         bodyLook?.setParameter("middle", reach.toFloat())
         wheelLook?.setParameter("middle", reach.toFloat())
+        trimLook?.setParameter("middle", reach.toFloat())
         camera.lookAt(
             reach * cos(p) * sin(y), LOOK_AT_HEIGHT + reach * sin(p), reach * cos(p) * cos(y),
             0.0, LOOK_AT_HEIGHT, 0.0,

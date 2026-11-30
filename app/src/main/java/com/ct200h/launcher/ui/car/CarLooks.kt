@@ -9,7 +9,8 @@ import kotlin.math.exp
  */
 enum class Part(val node: String, val bands: Float = 0f) {
     BATTERY("battery"), CABLE("cable", 7f), INVERTER("inverter"), MOTOR("motor"), SHAFT("shaft", 2f),
-    ENGINE("engine"), EXHAUST("exhaust", 6f), TANK("tank"), FUEL("fuel", 8f), BRAKES("brakes")
+    ENGINE("engine"), EXHAUST("exhaust", 6f), TANK("tank"), FUEL("fuel", 8f), BRAKES("brakes"),
+    RADIATOR("radiator"), COOLANT("coolant", 5f), INTAKE("intake", 4f)
 }
 
 /** A colour as linear red, green, blue. */
@@ -26,6 +27,8 @@ internal val ELECTRIC_COLOUR = Rgb(0.10f, 0.38f, 1.00f)
 internal val RECOVERY_COLOUR = Rgb(0.06f, 0.85f, 0.50f)
 internal val ENGINE_COLOUR = Rgb(1.00f, 0.34f, 0.10f)
 internal val FUEL_COLOUR = Rgb(1.00f, 0.62f, 0.14f)
+internal val COOLANT_COLOUR = Rgb(0.10f, 0.72f, 0.95f)
+internal val AIR_COLOUR = Rgb(0.78f, 0.84f, 0.92f)
 internal val IDLE = Look(Rgb(0.55f, 0.60f, 0.70f), 0.85f)
 
 private const val BRIGHT = 1.2f
@@ -45,6 +48,10 @@ internal fun looksFor(drive: Drive): Map<Part, Look> {
         run(FUEL_COLOUR, Part.FUEL, 1f)
         light(ENGINE_COLOUR, Part.ENGINE, power = ENGINE_GLOW)
         run(ENGINE_COLOUR, Part.EXHAUST, 1f, SOFT)
+        // air in, and coolant round to the radiator, whenever the engine turns
+        run(AIR_COLOUR, Part.INTAKE, 1f, SOFT)
+        run(COOLANT_COLOUR, Part.COOLANT, 1f, SOFT)
+        light(COOLANT_COLOUR, Part.RADIATOR, power = SOFT)
     }
     when (drive) {
         Drive.ELECTRIC -> {
@@ -87,7 +94,7 @@ internal fun shortestTurn(from: Float, to: Float): Float {
 }
 
 private const val TYRE_RADIUS_M = 0.33f
-private const val STEP = 0.11f
+private const val STEP = 0.09f
 
 /** How fast the wheels turn, in degrees a second, at a road speed. */
 internal fun wheelTurnRate(speedKmh: Double?): Float {
@@ -111,8 +118,8 @@ internal fun lightDelay(drive: Drive, part: Part): Float {
     val path = when (drive) {
         Drive.ELECTRIC -> listOf(Part.BATTERY, Part.CABLE, Part.INVERTER, Part.MOTOR, Part.SHAFT)
         Drive.REGEN -> listOf(Part.BRAKES, Part.SHAFT, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY)
-        Drive.ENGINE -> listOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.SHAFT)
-        Drive.CHARGING -> listOf(Part.TANK, Part.FUEL, Part.ENGINE, Part.EXHAUST, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY)
+        Drive.ENGINE -> listOf(Part.TANK, Part.FUEL, Part.INTAKE, Part.ENGINE, Part.EXHAUST, Part.COOLANT, Part.RADIATOR, Part.MOTOR, Part.SHAFT)
+        Drive.CHARGING -> listOf(Part.TANK, Part.FUEL, Part.INTAKE, Part.ENGINE, Part.EXHAUST, Part.COOLANT, Part.RADIATOR, Part.MOTOR, Part.INVERTER, Part.CABLE, Part.BATTERY)
         Drive.READY, Drive.UNKNOWN -> emptyList()
     }
     return (path.indexOf(part).coerceAtLeast(0)) * STEP
