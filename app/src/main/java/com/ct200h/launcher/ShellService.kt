@@ -28,9 +28,12 @@ class ShellService : AccessibilityService() {
     companion object {
         /** The app the home screen is showing inside its own frame, if any. */
         @Volatile var framed: String? = null
+        /** The running service, for the home screen to talk to. */
+        @Volatile var instance: ShellService? = null
     }
 
     override fun onServiceConnected() {
+        instance = this
         val d = resources.displayMetrics.widthPixels / 100f      // the same unit the home screen lays out in
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -103,9 +106,27 @@ class ShellService : AccessibilityService() {
         val screen = event.className?.toString().orEmpty()
         if (pkg == packageName && !screen.endsWith("MainActivity")) return
         // an app shown in a window inside the home screen has the rail beside it, so needs no control
+        // keyboards and the like appear over a framed app without replacing it
+        if (framed != null && adorned && !isApp(pkg)) return
         pill?.visibility = if (pkg == packageName || pkg == framed) View.GONE else View.VISIBLE
-        corners?.visibility = if (pkg == framed) View.VISIBLE else View.GONE
-        catchers.forEach { it.visibility = if (pkg == framed) View.VISIBLE else View.GONE }
+
+    }
+
+    /** Whether a package is something the driver opens, as opposed to a keyboard or a system layer. */
+    private fun isApp(pkg: String): Boolean = packageManager.getLaunchIntentForPackage(pkg) != null
+
+    @Volatile private var adorned = false
+
+    /**
+     * Shows or hides the rounded corners and the touch panes round the frame. The home screen says
+     * when, at the same moment it places or removes the framed app, so they never lag or drop out.
+     */
+    fun adorn(on: Boolean) {
+        adorned = on
+        val v = if (on) View.VISIBLE else View.GONE
+        corners?.visibility = v
+        catchers.forEach { it.visibility = v }
+        if (on) pill?.visibility = View.GONE
     }
 
     override fun onInterrupt() = Unit
@@ -113,6 +134,7 @@ class ShellService : AccessibilityService() {
     override fun onDestroy() {
         pill?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
         pill = null
+        if (instance === this) instance = null
         corners?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
         corners = null
         catchers.forEach { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }

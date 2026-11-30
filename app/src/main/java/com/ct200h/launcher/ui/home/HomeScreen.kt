@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.ct200h.launcher.ui.theme.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -46,6 +51,7 @@ fun HomeScreen(
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onGo: (Place) -> Unit,
+    externalMap: Boolean = false,
 ) {
     val opacity = remember { Animatable(if (fadedInOnce) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -60,7 +66,12 @@ fun HomeScreen(
         // The side column slides away as the map expands, and back as it closes.
         val side by animateFloatAsState(if (mapExpanded) 0f else 1f, tween(200), label = "side")
         Row(Modifier.fillMaxSize()) {
-            MapCard(
+            // where Google Maps is shown in this place, this screen draws no map of its own: only the
+            // empty card it sits in, so there is never a second map to be seen behind it
+            if (externalMap) Box(
+                Modifier.weight(1.62f).fillMaxHeight().clip(RoundedCornerShape(u(2f))).background(Palette.Card)
+                    .plainClick("Open map", feedback = false, onClick = onOpenNav),
+            ) else MapCard(
                 fix, online, mapExpanded, onExpandMap, onCollapseMap, onOpenNav,
                 Modifier.weight(1.62f).fillMaxHeight(),
             )

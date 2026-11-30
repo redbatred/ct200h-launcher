@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
     private var panelOpen by mutableStateOf(false)
+    private var focused by mutableStateOf(true)
     /** The rail button just tapped that opens something outside this screen; lit until that has opened. */
     private var railLit by mutableStateOf<RailItem?>(null)
     private var recentApps by mutableStateOf(listOf<String>())
@@ -143,9 +144,13 @@ class MainActivity : ComponentActivity() {
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         val want = screen == Screen.HOME && !panelOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
         if (want && !navFront) {
-            if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; ShellService.framed = nav; mapExpanded = false }
+            ShellService.framed = nav
+            ShellService.instance?.adorn(true)
+            if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; mapExpanded = false }
+            else ShellService.instance?.adorn(false)
         } else if (!want && navFront) {
             navFront = false
+            ShellService.instance?.adorn(false)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
         }
     }
@@ -154,7 +159,8 @@ class MainActivity : ComponentActivity() {
         val framed = frameFor(pkg) != null && appLauncher.windowsAllowed()
         if (framed) screen = Screen.HOME
         val opened = appLauncher.open(pkg, frameFor(pkg))
-        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navFront = true } else if (opened) navFront = false
+        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navFront = true; ShellService.instance?.adorn(true) }
+        else if (opened) { navFront = false; ShellService.instance?.adorn(false) }
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -303,7 +309,8 @@ class MainActivity : ComponentActivity() {
             // get the icons ready as soon as the list of apps is known
             androidx.compose.runtime.LaunchedEffect(allApps.size) { com.ct200h.launcher.ui.warmIcons(allApps.map { it.pkg }, appsRepo::icon) }
             BackHandler { if (panelOpen) panelOpen = false else if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
-            BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
+            // make room for the keyboard only when it is this screen being typed into, not Maps beside it
+            BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).then(if (focused) Modifier.imePadding() else Modifier)) {
                 val notice = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null
                 CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title) {
                     if (settingsLoaded && !settings.setupDone) {
@@ -348,6 +355,7 @@ class MainActivity : ComponentActivity() {
                                     onNext = keepNav(nowPlaying::next),
                                     onPrev = nowPlaying::previous,
                                     onGo = ::navigate,
+                                    externalMap = appLauncher.windowsAllowed() && (settings.slots[Slot.NAV] ?: GOOGLE_MAPS) in installed(),
                                 )
                         AnimatedVisibility(
                             visible = screen != Screen.HOME,
@@ -529,7 +537,7 @@ class MainActivity : ComponentActivity() {
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
-        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true }
+        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true; ShellService.instance?.adorn(true) }
     }
 
     private val clockReceiver = object : BroadcastReceiver() {
@@ -557,12 +565,13 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         lendHome()
+        ShellService.instance?.adorn(false)
     }
 
     /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) { navFront = false; resumes++ }
+        if (isTopResumedActivity) { navFront = false; ShellService.instance?.adorn(false); resumes++ }
     }
 
     override fun onResume() {
@@ -606,6 +615,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        focused = hasFocus
         if (hasFocus) hideSystemBars()
     }
 
