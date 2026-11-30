@@ -1,0 +1,3 @@
+<resources>
+    <string name="shell_service_description">Shows Home and Back over other apps, so the Android bar is not needed. It reads nothing from the screen.</string>
+</resources>

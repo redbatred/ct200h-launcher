@@ -112,6 +112,12 @@ class MainActivity : ComponentActivity() {
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
     private var panelOpen by mutableStateOf(false)
+    private var recentApps by mutableStateOf(listOf<String>())
+    private fun openApp(pkg: String): Boolean {
+        val opened = appLauncher.open(pkg)
+        if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
+        return opened
+    }
     /** A brightness the driver set by hand in the panel; null follows day and night. */
     private var handBrightness by mutableStateOf<Float?>(null)
     private fun volumeTo(share: Float) {
@@ -136,9 +142,25 @@ class MainActivity : ComponentActivity() {
             dpm.setLockTaskPackages(admin, packageManager.getInstalledApplications(0).map { it.packageName }.toTypedArray())
             // on this screen nothing of Android's may appear; see [lendHome] for other apps
             if (android.os.Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, android.app.admin.DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+            // on recent Android the stock home app keeps drawing its strip of icons even when it is not
+            // the home screen. Hidden, it draws nothing. It is only hidden, never removed: see [releaseTheBars]
+            if (android.os.Build.VERSION.SDK_INT >= 32) otherHomeApps().forEach { dpm.setApplicationHidden(admin, it, true) }
             val am = getSystemService(android.app.ActivityManager::class.java)
             if (am.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
         }
+    }
+
+    /** Other apps on the unit that can act as the home screen. */
+    private fun otherHomeApps(): List<String> =
+        packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
+            .map { it.activityInfo.packageName }.distinct().filter { it != packageName && it != "com.android.settings" }
+
+    /** Home apps this screen has hidden, found again so they can be brought back. */
+    private fun hiddenHomeApps(): List<String> {
+        val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return emptyList()
+        val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+        return packageManager.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            .map { it.packageName }.filter { runCatching { dpm.isApplicationHidden(admin, it) }.getOrDefault(false) }
     }
 
     /** While another app is in front, Android's Home control is allowed, so there is always a way back here. */
@@ -158,6 +180,8 @@ class MainActivity : ComponentActivity() {
         val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
         runCatching { stopLockTask() }
         runCatching {
+            val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+            hiddenHomeApps().forEach { dpm.setApplicationHidden(admin, it, false) }
             dpm.setStatusBarDisabled(android.content.ComponentName(this, AdminReceiver::class.java), false)
             dpm.clearDeviceOwnerApp(packageName)
         }
@@ -185,6 +209,7 @@ class MainActivity : ComponentActivity() {
             val online by connectivity.online.collectAsStateWithLifecycle()
             val carState by car.state.collectAsStateWithLifecycle()
             val limit by speedLimit.limit.collectAsStateWithLifecycle()
+            val notesNow by com.ct200h.launcher.media.MediaListenerService.current.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(fix, online) { speedLimit.update(fix, online) }
             // dim the screen after dusk, by the sun's position where the car is
             androidx.compose.runtime.LaunchedEffect(fix?.let { (it.lat * 10).toInt() to (it.lon * 10).toInt() }, clockMs / 600_000) {
@@ -255,7 +280,7 @@ class MainActivity : ComponentActivity() {
                                 else if (shown.value == Screen.APPS) AppsScreen(
                                     apps = visibleApps(allApps, settings.hidden, packageName),
                                     iconFor = appsRepo::icon,
-                                    onOpen = { appLauncher.open(it) },
+                                    onOpen = { openApp(it) },
                                     onHide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, true) } },
                                 )
                                 else SettingsScreen(
@@ -303,6 +328,12 @@ class MainActivity : ComponentActivity() {
                                 com.ct200h.launcher.ui.Shortcut("Auto brightness") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
                             ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
                             onClose = { panelOpen = false },
+                            recent = recentApps.map { pkg -> com.ct200h.launcher.ui.Shortcut(appsRepo.label(pkg) ?: pkg) { openApp(pkg) } },
+                            notes = notesNow.map { n ->
+                                com.ct200h.launcher.ui.Shortcut(listOf(appsRepo.label(n.pkg) ?: "", n.title, n.text).filter { it.isNotBlank() }.joinToString("   ")) {
+                                    runCatching { n.open?.send() }
+                                }
+                            },
                         )
                     }
                     if (!introDone) Intro(onDone = { introDone = true; introPlayed = true })
@@ -360,7 +391,7 @@ class MainActivity : ComponentActivity() {
     private fun assign(slot: Slot, pkg: String) {
         pendingPick = null
         lifecycleScope.launch { prefs.setSlot(slot, pkg) }
-        if (openAfterPick) appLauncher.open(pkg)
+        if (openAfterPick) openApp(pkg)
         openAfterPick = true
     }
 
@@ -392,7 +423,7 @@ class MainActivity : ComponentActivity() {
     /** Opens the target app, or asks the owner to choose one when there is nothing to open. */
     private fun go(target: Target, slot: Slot) {
         when (target) {
-            is Target.App -> if (!appLauncher.open(target.pkg)) pendingPick = slot
+            is Target.App -> if (!openApp(target.pkg)) pendingPick = slot
             is Target.Pick -> pendingPick = target.slot
         }
     }

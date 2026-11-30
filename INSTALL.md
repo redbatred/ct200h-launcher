@@ -62,22 +62,45 @@ The signing key is at `~/keys/ct200h.keystore`, with its password in `~/keys/ct2
 ## Keeping Android's own bars away (recommended)
 
 Out of the box, swiping from the top or bottom edge shows Android's own bars over the
-home screen (on some units a strip of app icons along the bottom). To keep them away,
-make this home screen the unit's owner. Do this **before signing in to any Google
-account on the unit**, with the unit connected to the Mac by USB:
+home screen (on recent Android, a strip of app icons along the bottom). To keep them
+away, make this home screen the unit's owner and switch on its own Home and Back control.
+Do this **before signing in to any Google account on the unit**, with the unit connected
+to the Mac by USB. Run these three commands in order:
 
 ```bash
 adb shell dpm set-device-owner com.ct200h.launcher/.AdminReceiver
 ```
 
+```bash
+adb shell settings put secure enabled_accessibility_services com.ct200h.launcher/com.ct200h.launcher.ShellService
+```
+
+```bash
+adb shell settings put secure accessibility_enabled 1
+```
+
+Then press Home once, or restart the unit.
+
 What changes:
 
-- On this home screen nothing of Android's shows: no pull-down, no icon strip.
-- Tap or drag down from the top to open this home screen's own panel (brightness,
-  volume, Wi-Fi, Bluetooth, sound, display).
-- Every installed app still opens as usual, and the Home key brings this screen back.
+- Nothing of Android's shows: no pull-down, no icon strip, on this home screen or in other apps.
+- On recent Android (12L and later) the unit's original home app is hidden, because it is
+  what draws the icon strip. It is hidden, not removed.
+- In other apps, a small Home and Back control from this home screen sits at the bottom left.
+- Tap or drag down from the top of this home screen to open its own panel: notifications,
+  recent apps, brightness, volume, Wi-Fi, Bluetooth, sound, display.
+- Every installed app still opens as usual.
 
-To undo it, open the panel and choose "Android bars".
+**Check before driving:** open any app and confirm the Home and Back control is there and
+Home brings this screen back. If it is not there, do not rely on this mode: run the undo below.
 
-If Android refuses with a message about existing accounts, remove the accounts in the
-unit's settings, run the command, then sign in again.
+To undo everything, open the panel and choose "Android bars". That hands the bars back to
+Android and un-hides the original home app. If the screen cannot be reached, this does the
+same from the Mac:
+
+```bash
+adb shell dpm remove-active-admin com.ct200h.launcher/.AdminReceiver
+```
+
+If Android refuses the first command with a message about existing accounts, remove the
+accounts in the unit's settings, run the command, then sign in again.

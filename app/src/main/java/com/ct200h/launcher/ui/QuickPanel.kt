@@ -42,6 +42,7 @@ fun QuickPanel(
     brightness: Float, onBrightness: (Float) -> Unit,
     volume: Float, onVolume: (Float) -> Unit,
     shortcuts: List<Shortcut>, onClose: () -> Unit,
+    recent: List<Shortcut> = emptyList(), notes: List<Shortcut> = emptyList(),
 ) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).plainClick("Close panel", onClose)) {
         Column(
@@ -51,6 +52,27 @@ fun QuickPanel(
                 .padding(u(2.4f)),
             verticalArrangement = Arrangement.spacedBy(u(2.2f)),
         ) {
+            if (notes.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(u(0.8f))) {
+                Label("Notifications", 1.4f, Palette.TextSecondary)
+                notes.take(4).forEach { n ->
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(u(1.2f))).background(Palette.RailActive)
+                            .plainClick(n.name) { n.onOpen(); onClose() }.padding(horizontal = u(1.6f), vertical = u(1.2f)),
+                    ) { Label(n.name, 1.5f, Palette.TextPrimary, maxLines = 1) }
+                }
+            }
+            if (recent.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(u(0.8f))) {
+                Label("Recent apps", 1.4f, Palette.TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(u(1.2f))) {
+                    recent.forEach { r ->
+                        Box(
+                            Modifier.weight(1f).height(u(5.2f)).clip(RoundedCornerShape(u(1.4f))).background(Palette.RailActive)
+                                .plainClick("Open " + r.name) { r.onOpen(); onClose() },
+                            contentAlignment = Alignment.Center,
+                        ) { Label(r.name, 1.5f, Palette.TextPrimary, FontWeight.Medium, maxLines = 1) }
+                    }
+                }
+            }
             Slider("Brightness", brightness, onBrightness)
             Slider("Volume", volume, onVolume)
             Row(horizontalArrangement = Arrangement.spacedBy(u(1.2f))) {
