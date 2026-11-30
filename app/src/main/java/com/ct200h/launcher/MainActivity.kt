@@ -12,40 +12,58 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.ct200h.launcher.apps.AppsRepository
 import com.ct200h.launcher.apps.visibleApps
-import com.ct200h.launcher.ui.apps.AppsScreen
+import com.ct200h.launcher.data.Place
 import com.ct200h.launcher.data.Prefs
 import com.ct200h.launcher.data.Settings
 import com.ct200h.launcher.launch.AppLauncher
+import com.ct200h.launcher.launch.GOOGLE_MAPS
 import com.ct200h.launcher.launch.Slot
 import com.ct200h.launcher.launch.Target
 import com.ct200h.launcher.launch.resolveMusic
 import com.ct200h.launcher.launch.resolveSlot
-import kotlinx.coroutines.launch
+import com.ct200h.launcher.media.NowPlayingRepository
+import com.ct200h.launcher.status.Connectivity
+import com.ct200h.launcher.status.LocationRepository
+import com.ct200h.launcher.status.WeatherRepository
+import com.ct200h.launcher.status.formatDate
+import com.ct200h.launcher.status.formatTemp
+import com.ct200h.launcher.status.formatTime
 import com.ct200h.launcher.ui.RailItem
 import com.ct200h.launcher.ui.Screen
 import com.ct200h.launcher.ui.Shell
+import com.ct200h.launcher.ui.apps.AppsScreen
+import com.ct200h.launcher.ui.home.HomeScreen
 import com.ct200h.launcher.ui.theme.Label
 import com.ct200h.launcher.ui.theme.LocalU
 import com.ct200h.launcher.ui.theme.Palette
+import java.time.LocalDateTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private var screen by mutableStateOf(Screen.HOME)
     private var pendingPick by mutableStateOf<Slot?>(null)
+    private var focusAddress by mutableStateOf<Boolean?>(null)
     private var settings by mutableStateOf(Settings())
 
     private val prefs by lazy { Prefs(applicationContext) }
     private val appLauncher by lazy { AppLauncher(applicationContext) }
     private val appsRepo by lazy { AppsRepository(applicationContext) }
+    private val location by lazy { LocationRepository(applicationContext) }
+    private val weather by lazy { WeatherRepository(location.fix, lifecycleScope) }
+    private val nowPlaying by lazy { NowPlayingRepository(applicationContext) }
+    private val connectivity by lazy { Connectivity(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,13 +72,41 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { prefs.settings.collect { settings = it } }
         setContent {
             val allApps by appsRepo.apps.collectAsStateWithLifecycle()
+            val fix by location.fix.collectAsStateWithLifecycle()
+            val celsius by weather.celsius.collectAsStateWithLifecycle()
+            val now by nowPlaying.state.collectAsStateWithLifecycle()
+            val art by nowPlaying.artwork.collectAsStateWithLifecycle()
+            val online by connectivity.online.collectAsStateWithLifecycle()
+            val clock by produceState(LocalDateTime.now()) {
+                while (true) {
+                    value = LocalDateTime.now()
+                    delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50L)
+                }
+            }
             BackHandler { screen = Screen.HOME }
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
                     Shell(current = screen, onRail = ::onRail) {
                         Crossfade(targetState = screen, animationSpec = tween(150), label = "screen") { s ->
                             when (s) {
-                                Screen.HOME -> Label("Home", 2f, Palette.TextSecondary)
+                                Screen.HOME -> HomeScreen(
+                                    date = formatDate(clock.toLocalDate()),
+                                    temp = formatTemp(celsius),
+                                    time = formatTime(clock.toLocalTime()),
+                                    fix = fix,
+                                    online = online,
+                                    now = now,
+                                    art = art,
+                                    musicLabel = settings.slots[Slot.MUSIC]?.let(appsRepo::label) ?: "Music",
+                                    home = settings.home,
+                                    work = settings.work,
+                                    onOpenNav = { openSlot(Slot.NAV) },
+                                    onOpenMusic = ::openMusic,
+                                    onPlayPause = nowPlaying::playPause,
+                                    onNext = nowPlaying::next,
+                                    onPrev = nowPlaying::previous,
+                                    onGo = ::navigate,
+                                )
                                 Screen.APPS -> AppsScreen(
                                     apps = visibleApps(allApps, settings.hidden, packageName),
                                     iconFor = appsRepo::icon,
@@ -80,37 +126,63 @@ class MainActivity : ComponentActivity() {
         when (item) {
             RailItem.HOME -> screen = Screen.HOME
             RailItem.APPS -> screen = Screen.APPS
-            RailItem.SETTINGS -> screen = Screen.SETTINGS
-            RailItem.MUSIC -> go(resolveMusic(playingPackage(), settings.slots[Slot.MUSIC], appLauncher.installedPackages()))
+            RailItem.SETTINGS -> { focusAddress = null; screen = Screen.SETTINGS }
+            RailItem.MUSIC -> openMusic()
             RailItem.PHONE -> openSlot(Slot.PHONE)
             RailItem.CAMERA -> openSlot(Slot.CAMERA)
         }
     }
 
-    private fun playingPackage(): String? = null
+    private fun openMusic() = go(
+        resolveMusic(nowPlaying.state.value?.pkg, settings.slots[Slot.MUSIC], appLauncher.installedPackages()),
+        Slot.MUSIC,
+    )
 
     private fun openSlot(slot: Slot) =
-        go(resolveSlot(slot, settings.slots[slot], appLauncher.installedPackages()))
+        go(resolveSlot(slot, settings.slots[slot], appLauncher.installedPackages()), slot)
 
     /** Opens the target app, or asks the owner to choose one when there is nothing to open. */
-    private fun go(target: Target) {
+    private fun go(target: Target, slot: Slot) {
         when (target) {
-            is Target.App -> if (!appLauncher.open(target.pkg)) pendingPick = slotOf(target.pkg)
+            is Target.App -> if (!appLauncher.open(target.pkg)) pendingPick = slot
             is Target.Pick -> pendingPick = target.slot
         }
     }
 
-    private fun slotOf(pkg: String): Slot =
-        settings.slots.entries.firstOrNull { it.value == pkg }?.key ?: Slot.MUSIC
+    /** One tap navigation to a saved place. With no address yet, goes to where it is entered. */
+    private fun navigate(place: Place) {
+        if (place.address.isBlank()) {
+            focusAddress = place.label == settings.home.label
+            screen = Screen.SETTINGS
+            return
+        }
+        val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
+        if (!appLauncher.navigateTo(place.address, nav)) pendingPick = Slot.NAV
+    }
 
     override fun onStart() {
         super.onStart()
         appsRepo.start()
+        location.start()
+        connectivity.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        location.start()
+        nowPlaying.refresh()
     }
 
     override fun onStop() {
         super.onStop()
         appsRepo.stop()
+        location.stop()
+        connectivity.stop()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        nowPlaying.stop()
     }
 
     override fun onNewIntent(intent: Intent) {

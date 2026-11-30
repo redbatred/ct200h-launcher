@@ -1,0 +1,38 @@
+{
+  "version": 8,
+  "name": "CT200h dark",
+  "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "omt": { "type": "vector", "url": "https://tiles.openfreemap.org/planet" }
+  },
+  "layers": [
+    { "id": "land", "type": "background", "paint": { "background-color": "#0D1013" } },
+    { "id": "green", "type": "fill", "source": "omt", "source-layer": "landcover",
+      "filter": ["in", "class", "wood", "grass"],
+      "paint": { "fill-color": "#0F1B16" } },
+    { "id": "park", "type": "fill", "source": "omt", "source-layer": "park",
+      "paint": { "fill-color": "#0F1B16" } },
+    { "id": "water", "type": "fill", "source": "omt", "source-layer": "water",
+      "paint": { "fill-color": "#0B1A27" } },
+    { "id": "waterway", "type": "line", "source": "omt", "source-layer": "waterway",
+      "paint": { "line-color": "#0B1A27", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1, 16, 5] } },
+    { "id": "road-minor", "type": "line", "source": "omt", "source-layer": "transportation", "minzoom": 12,
+      "filter": ["all", ["==", "$type", "LineString"], ["in", "class", "minor", "service", "tertiary", "track"]],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": { "line-color": "#181D23", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.8, 15, 3.5, 18, 10] } },
+    { "id": "road-major", "type": "line", "source": "omt", "source-layer": "transportation",
+      "filter": ["all", ["==", "$type", "LineString"], ["in", "class", "motorway", "trunk", "primary", "secondary"]],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": { "line-color": "#272D35", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 12, 3, 15, 8, 18, 18] } },
+    { "id": "road-name", "type": "symbol", "source": "omt", "source-layer": "transportation_name", "minzoom": 14,
+      "filter": ["in", "class", "motorway", "trunk", "primary", "secondary"],
+      "layout": { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
+                  "text-font": ["Noto Sans Regular"], "text-size": 11 },
+      "paint": { "text-color": "#5A616B", "text-halo-color": "#0D1013", "text-halo-width": 1 } },
+    { "id": "place-name", "type": "symbol", "source": "omt", "source-layer": "place",
+      "filter": ["in", "class", "city", "town", "suburb", "neighbourhood"],
+      "layout": { "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
+                  "text-font": ["Noto Sans Regular"], "text-size": 12 },
+      "paint": { "text-color": "#5A616B", "text-halo-color": "#0D1013", "text-halo-width": 1 } }
+  ]
+}

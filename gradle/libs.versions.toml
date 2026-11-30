@@ -1,6 +1,6 @@
 [versions]
 agp = "8.7.3"
-kotlin = "2.0.21"
+kotlin = "2.2.10"
 composeBom = "2024.12.01"
 activityCompose = "1.9.3"
 lifecycle = "2.8.7"
@@ -8,8 +8,10 @@ datastore = "1.1.1"
 serializationJson = "1.7.3"
 coroutines = "1.9.0"
 junit = "4.13.2"
+maplibre = "13.8.0"
 
 [libraries]
+maplibre = { group = "org.maplibre.gl", name = "android-sdk", version.ref = "maplibre" }
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }

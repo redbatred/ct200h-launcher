@@ -45,5 +45,6 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    implementation(libs.maplibre)
     testImplementation(libs.junit)
 }
