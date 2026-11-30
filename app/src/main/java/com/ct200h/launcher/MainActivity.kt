@@ -125,13 +125,24 @@ class MainActivity : ComponentActivity() {
     /** Touching the rail brings this screen forward, which already covers the window; just note that it is away. */
     private fun hideNav() { windowedNav = null; ShellService.framed = null }
 
+    /** The bottom bar and the cards need nothing extra: [syncNav] brings the map back after any touch here. */
+    private fun keepNav(action: () -> Unit): () -> Unit = action
+
     /**
-     * Touching the bottom bar also brings this screen forward. After the bar has done what was
-     * asked, the navigation window is brought back, exactly as it was.
+     * Where the unit can show apps in a window, Google Maps is the home screen's map: it is put
+     * in the frame whenever the home screen is showing with nothing over it, and covered again
+     * whenever something else is.
      */
-    private fun keepNav(action: () -> Unit): () -> Unit = {
-        action()
-        windowedNav?.let { pkg -> lifecycleScope.launch { kotlinx.coroutines.delay(60); appLauncher.open(pkg, frameFor(pkg)) } }
+    private fun syncNav() {
+        if (!appLauncher.windowsAllowed()) return
+        val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
+        val want = screen == Screen.HOME && !panelOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
+        if (want) {
+            if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; ShellService.framed = nav; mapExpanded = false }
+        } else if (windowedNav != null) {
+            hideNav()
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        }
     }
 
     private fun openApp(pkg: String): Boolean {
@@ -276,6 +287,11 @@ class MainActivity : ComponentActivity() {
                 if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            // after any change of screen, or any touch that brought this screen forward, settle the map
+            androidx.compose.runtime.LaunchedEffect(screen, panelOpen, pendingPick, introDone, settingsLoaded, resumes) {
+                kotlinx.coroutines.delay(450)
+                syncNav()
+            }
             // get the icons ready as soon as the list of apps is known
             androidx.compose.runtime.LaunchedEffect(allApps.size) { com.ct200h.launcher.ui.warmIcons(allApps.map { it.pkg }, appsRepo::icon) }
             BackHandler { if (panelOpen) panelOpen = false else if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
@@ -533,6 +549,12 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         lendHome()
+    }
+
+    /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) resumes++
     }
 
     override fun onResume() {
