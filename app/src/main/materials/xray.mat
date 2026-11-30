@@ -12,7 +12,8 @@ material {
         { type : sampler2d, name : paint },
         { type : float3, name : tint },
         { type : float, name : rim },
-        { type : float, name : fill }
+        { type : float, name : fill },
+        { type : float, name : middle }
     ]
 }
 vertex {
@@ -25,11 +26,13 @@ fragment {
         prepareMaterial(material);
         vec3 n = normalize(variable_vnormal.xyz);
         float facing = abs(dot(n, getWorldViewVector()));
-        float edge = pow(1.0 - facing, 2.4);
+        float edge = pow(1.0 - facing, 2.0);
         vec3 paintColor = texture(materialParams_paint, getUV0()).rgb;
         float detail = dot(paintColor, vec3(0.333));
         // dark painted details (glass, grille, tyres) stay dark so the shape reads
         float light = materialParams.rim * edge * (0.35 + 0.65 * detail) + materialParams.fill * detail;
-        material.baseColor = vec4(materialParams.tint * light, 0.0);
+        // the side of the car away from the viewer is drawn much fainter, so the near side reads cleanly
+        float away = smoothstep(materialParams.middle - 0.15, materialParams.middle + 0.75, length(getWorldPosition()));
+        material.baseColor = vec4(materialParams.tint * light * mix(1.0, 0.22, away), 0.0);
     }
 }

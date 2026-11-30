@@ -365,6 +365,8 @@ class Car3d(context: Context, private val surface: TextureView) {
         val y = Math.toRadians((yaw + drift - 46f * away).toDouble())
         val p = Math.toRadians((PITCH + 7f * away).toDouble())
         val reach = DISTANCE + 2.4 * away
+        bodyLook?.setParameter("middle", reach.toFloat())
+        wheelLook?.setParameter("middle", reach.toFloat())
         camera.lookAt(
             reach * cos(p) * sin(y), LOOK_AT_HEIGHT + reach * sin(p), reach * cos(p) * cos(y),
             0.0, LOOK_AT_HEIGHT, 0.0,
