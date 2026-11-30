@@ -143,15 +143,15 @@ class MainActivity : ComponentActivity() {
         if (!appLauncher.windowsAllowed()) return
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         val want = screen == Screen.HOME && !panelOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
+        // corners and touch panes are on for exactly as long as the map belongs on screen
+        ShellService.framed = nav
+        ShellService.adorn(want)
         if (want && !navFront) {
-            ShellService.framed = nav
-            ShellService.instance?.adorn(true)
             if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; mapExpanded = false }
-            else ShellService.instance?.adorn(false)
         } else if (!want && navFront) {
             navFront = false
-            ShellService.instance?.adorn(false)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            overridePendingTransition(0, 0)
         }
     }
 
@@ -159,8 +159,8 @@ class MainActivity : ComponentActivity() {
         val framed = frameFor(pkg) != null && appLauncher.windowsAllowed()
         if (framed) screen = Screen.HOME
         val opened = appLauncher.open(pkg, frameFor(pkg))
-        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navFront = true; ShellService.instance?.adorn(true) }
-        else if (opened) { navFront = false; ShellService.instance?.adorn(false) }
+        if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navFront = true; ShellService.adorn(true) }
+        else if (opened) { navFront = false; ShellService.adorn(false) }
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -303,7 +303,10 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             // after any change of screen, or any touch that brought this screen forward, settle the map
             androidx.compose.runtime.LaunchedEffect(screen, panelOpen, pendingPick, introDone, settingsLoaded, resumes) {
-                kotlinx.coroutines.delay(16)
+                // leaving the home screen: put the map away at once. Arriving: let this screen's own fade finish first,
+                // so the map never lands on top of what is still fading out
+                val arriving = screen == Screen.HOME && !panelOpen && pendingPick == null
+                kotlinx.coroutines.delay(if (arriving) 300 else 0)
                 syncNav()
             }
             // get the icons ready as soon as the list of apps is known
@@ -537,7 +540,7 @@ class MainActivity : ComponentActivity() {
         }
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
-        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true; ShellService.instance?.adorn(true) }
+        else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true; ShellService.adorn(true) }
     }
 
     private val clockReceiver = object : BroadcastReceiver() {
@@ -565,13 +568,13 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         lendHome()
-        ShellService.instance?.adorn(false)
+        ShellService.adorn(false)
     }
 
     /** With a windowed app beside it this screen is never paused; this is how it learns a touch brought it forward. */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) { navFront = false; ShellService.instance?.adorn(false); resumes++ }
+        if (isTopResumedActivity) { navFront = false; resumes++ }
     }
 
     override fun onResume() {

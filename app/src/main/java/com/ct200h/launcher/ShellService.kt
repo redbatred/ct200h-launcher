@@ -30,6 +30,9 @@ class ShellService : AccessibilityService() {
         @Volatile var framed: String? = null
         /** The running service, for the home screen to talk to. */
         @Volatile var instance: ShellService? = null
+        /** What the home screen last asked for, kept so a service that starts later can catch up. */
+        @Volatile var adornWanted = false
+        fun adorn(on: Boolean) { adornWanted = on; instance?.adorn(on) }
     }
 
     override fun onServiceConnected() {
@@ -92,6 +95,7 @@ class ShellService : AccessibilityService() {
             ).apply { gravity = Gravity.START or Gravity.TOP; x = area.left; y = area.top }
             runCatching { getSystemService(WindowManager::class.java).addView(pane, paneParams); catchers += pane }
         }
+        adorn(adornWanted)
         try { getSystemService(WindowManager::class.java).addView(box, params); pill = box}
         catch (problem: Throwable) { android.util.Log.e("Shell", "control could not be added", problem) }
     }
@@ -118,8 +122,9 @@ class ShellService : AccessibilityService() {
     @Volatile private var adorned = false
 
     /**
-     * Shows or hides the rounded corners and the touch panes round the frame. The home screen says
-     * when, at the same moment it places or removes the framed app, so they never lag or drop out.
+     * Shows or hides the rounded corners and the touch panes round the frame. The home screen keeps
+     * them on for as long as its map belongs on screen, so they are already there when the framed
+     * app arrives and still there until it has gone. Over the home screen's own card they change nothing.
      */
     fun adorn(on: Boolean) {
         adorned = on

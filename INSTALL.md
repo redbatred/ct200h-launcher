@@ -125,6 +125,16 @@ adb shell settings put global enable_freeform_support 1
 adb shell settings put global force_resizable_activities 1
 ```
 
+So that Maps appears and disappears instantly, without Android's own window animation, also run:
+
+```bash
+adb shell settings put global window_animation_scale 0
+```
+
+```bash
+adb shell settings put global transition_animation_scale 0
+```
+
 Tap anything on the rail to put Maps away; it keeps running, so directions carry on.
 If the unit ignores this, Maps simply opens full screen as before. To switch it off, run
 the same two commands with 0 in place of 1.
