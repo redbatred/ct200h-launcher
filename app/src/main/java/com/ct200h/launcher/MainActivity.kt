@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openApp(pkg: String): Boolean {
         val opened = appLauncher.open(pkg, frameFor(pkg))
-        if (opened && frameFor(pkg) != null && appLauncher.windowsAllowed()) { windowedNav = pkg; ShellService.framed = pkg }
+        if (opened && frameFor(pkg) != null && appLauncher.windowsAllowed()) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false }
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -303,7 +303,9 @@ class MainActivity : ComponentActivity() {
                                     home = settings.home,
                                     work = settings.work,
                                     mapExpanded = mapExpanded,
-                                    onExpandMap = { mapExpanded = true },
+                                    // where the unit can show Google Maps inside this screen, a tap on the map opens it there;
+                                    // otherwise the tap enlarges this screen's own map
+                                    onExpandMap = { if (appLauncher.windowsAllowed()) openSlot(Slot.NAV) else mapExpanded = true },
                                     onCollapseMap = { mapExpanded = false },
                                     onOpenNav = { openSlot(Slot.NAV) },
                                     onOpenMusic = ::openMusic,
