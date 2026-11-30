@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -122,7 +124,8 @@ fun SetupFlow(
     val copy = copyFor(step)
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
         Column(
-            Modifier.fillMaxSize().padding(start = u(7f), end = u(7f)),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = u(7f), end = u(7f), top = u(3f), bottom = u(3f)),
             verticalArrangement = Arrangement.Center,
         ) {
             Label(copy.heading, 3.4f, Palette.TextPrimary, FontWeight.Medium)

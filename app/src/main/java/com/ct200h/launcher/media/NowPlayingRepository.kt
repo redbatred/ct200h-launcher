@@ -28,12 +28,13 @@ class NowPlayingRepository(private val context: Context) {
 
     private var controller: MediaController? = null
     private var listening = false
+    private var visible = false
 
     private val sessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers -> follow(controllers.orEmpty()) }
 
     private val callback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = publish(readArt = true)
         override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
         override fun onSessionDestroyed() = refresh()
     }
@@ -52,6 +53,7 @@ class NowPlayingRepository(private val context: Context) {
 
     /** Re-reads the active sessions. Safe to call at any time, with or without access. */
     fun refresh() {
+        visible = true
         if (!hasAccess()) {
             clear()
             return
@@ -65,6 +67,12 @@ class NowPlayingRepository(private val context: Context) {
         } catch (e: SecurityException) {
             clear()
         }
+    }
+
+    /** Stops the once a second progress updates while the home screen is not visible. */
+    fun pause() {
+        visible = false
+        handler.removeCallbacks(tick)
     }
 
     fun stop() {
@@ -96,7 +104,7 @@ class NowPlayingRepository(private val context: Context) {
         val raws = controllers.map(::rawOf)
         val picked = pickSession(raws)
         attach(if (picked == null) null else controllers[raws.indexOf(picked)])
-        publish()
+        publish(readArt = true)
     }
 
     private fun attach(next: MediaController?) {
@@ -108,16 +116,18 @@ class NowPlayingRepository(private val context: Context) {
 
     private fun clear() {
         attach(null)
-        publish()
+        publish(readArt = true)
     }
 
-    private fun publish() {
+    /** Artwork is only re-read when the track changes, never on the progress tick. */
+    private fun publish(readArt: Boolean = false) {
         val c = controller
         val now = try { toNowPlaying(c?.let(::rawOf)) } catch (e: Exception) { null }
         _state.value = now
-        _artwork.value = if (now == null) null else try { artOf(c?.metadata) } catch (e: Exception) { null }
+        if (now == null) _artwork.value = null
+        else if (readArt) _artwork.value = try { artOf(c?.metadata) } catch (e: Exception) { null }
         handler.removeCallbacks(tick)
-        if (now?.playing == true) handler.postDelayed(tick, 1000)
+        if (visible && now?.playing == true) handler.postDelayed(tick, 1000)
     }
 
     private fun rawOf(c: MediaController): RawSession {

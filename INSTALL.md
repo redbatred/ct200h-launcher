@@ -30,6 +30,14 @@ If that setting did not open, or the screen never asks which home app to use:
 
 3. If that also fails, keep the stock home screen and open CT200h from its icon. Everything still works.
 
+## If the music card stays empty
+
+The music card needs "notification access". Setup opens that setting for you. If your screen has no such setting, connect the Mac as above and run:
+
+```bash
+adb shell cmd notification allow_listener com.ct200h.launcher/com.ct200h.launcher.media.MediaListenerService
+```
+
 ## What needs internet
 
 The map and the outside temperature need the hotspot. Without it the screen still works: the clock, music controls, apps and one tap navigation buttons stay available, and the map area says "Map needs internet".

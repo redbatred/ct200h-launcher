@@ -5,19 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Drawable
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** The launchable apps on this unit, kept current as apps are installed and removed. */
 class AppsRepository(private val context: Context) {
 
-    private val _apps = MutableStateFlow(load())
+    private val worker = Executors.newSingleThreadExecutor()
+    private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps
 
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) {
-            _apps.value = load()
-        }
+        override fun onReceive(c: Context?, i: Intent?) = reload()
     }
 
     fun start() {
@@ -28,7 +28,7 @@ class AppsRepository(private val context: Context) {
             addDataScheme("package")
         }
         context.registerReceiver(receiver, filter)
-        _apps.value = load()
+        reload()
     }
 
     fun stop() {
@@ -42,6 +42,13 @@ class AppsRepository(private val context: Context) {
     }
 
     fun label(pkg: String): String? = _apps.value.firstOrNull { it.pkg == pkg }?.label
+
+    /** Reading every app's name is slow on a cold unit, so it never runs on the main thread. */
+    private fun reload() {
+        worker.execute {
+            try { _apps.value = load() } catch (e: Exception) { }
+        }
+    }
 
     private fun load(): List<AppEntry> {
         val pm = context.packageManager

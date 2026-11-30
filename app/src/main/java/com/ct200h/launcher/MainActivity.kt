@@ -1,7 +1,14 @@
 package com.ct200h.launcher
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
+import com.ct200h.launcher.status.freshTemp
+import com.ct200h.launcher.ui.theme.Palette
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -15,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
@@ -54,7 +60,6 @@ import com.ct200h.launcher.ui.settings.SettingsScreen
 import com.ct200h.launcher.ui.settings.pickerTitle
 import com.ct200h.launcher.ui.theme.LocalU
 import java.time.LocalDateTime
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -65,6 +70,8 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(Settings())
     private var resumes by mutableStateOf(0)
     private var settingsLoaded by mutableStateOf(false)
+    private var clock by mutableStateOf(LocalDateTime.now())
+    private var clockMs by mutableStateOf(System.currentTimeMillis())
     private var openAfterPick = true
 
     private val prefs by lazy { Prefs(applicationContext) }
@@ -83,18 +90,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val allApps by appsRepo.apps.collectAsStateWithLifecycle()
             val fix by location.fix.collectAsStateWithLifecycle()
-            val celsius by weather.celsius.collectAsStateWithLifecycle()
+            val reading by weather.reading.collectAsStateWithLifecycle()
             val now by nowPlaying.state.collectAsStateWithLifecycle()
             val art by nowPlaying.artwork.collectAsStateWithLifecycle()
             val online by connectivity.online.collectAsStateWithLifecycle()
-            val clock by produceState(LocalDateTime.now()) {
-                while (true) {
-                    value = LocalDateTime.now()
-                    delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50L)
-                }
-            }
             BackHandler { screen = Screen.HOME }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).imePadding()) {
                 CompositionLocalProvider(LocalU provides maxWidth / 100) {
                     if (settingsLoaded && !settings.setupDone) {
                         SetupFlow(
@@ -109,7 +110,7 @@ class MainActivity : ComponentActivity() {
                             when (s) {
                                 Screen.HOME -> HomeScreen(
                                     date = formatDate(clock.toLocalDate()),
-                                    temp = formatTemp(celsius),
+                                    temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
                                     time = formatTime(clock.toLocalTime()),
                                     fix = fix,
                                     online = online,
@@ -148,7 +149,7 @@ class MainActivity : ComponentActivity() {
                                 apps = allApps.filter { it.pkg != packageName }.sortedBy { it.label.lowercase() },
                                 iconFor = appsRepo::icon,
                                 onPick = { pkg -> assign(slot, pkg) },
-                                onDismiss = { pendingPick = null },
+                                onDismiss = { pendingPick = null; openAfterPick = true },
                             )
                         }
                     }
@@ -209,13 +210,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Launchable packages from memory; asks the system only before the list has loaded. */
+    private fun installed(): Set<String> =
+        appsRepo.apps.value.mapTo(mutableSetOf()) { it.pkg }.ifEmpty { appLauncher.installedPackages() }
+
     private fun openMusic() = go(
-        resolveMusic(nowPlaying.state.value?.pkg, settings.slots[Slot.MUSIC], appLauncher.installedPackages()),
+        resolveMusic(nowPlaying.state.value?.pkg, settings.slots[Slot.MUSIC], installed()),
         Slot.MUSIC,
     )
 
     private fun openSlot(slot: Slot) =
-        go(resolveSlot(slot, settings.slots[slot], appLauncher.installedPackages()), slot)
+        go(resolveSlot(slot, settings.slots[slot], installed()), slot)
 
     /** Opens the target app, or asks the owner to choose one when there is nothing to open. */
     private fun go(target: Target, slot: Slot) {
@@ -236,8 +241,23 @@ class MainActivity : ComponentActivity() {
         if (!appLauncher.navigateTo(place.address, nav)) pendingPick = Slot.NAV
     }
 
+    private val clockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) = tickClock()
+    }
+
+    private fun tickClock() {
+        clock = LocalDateTime.now()
+        clockMs = System.currentTimeMillis()
+    }
+
     override fun onStart() {
         super.onStart()
+        registerReceiver(clockReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        })
+        tickClock()
         appsRepo.start()
         location.start()
         connectivity.start()
@@ -247,11 +267,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         location.start()
         nowPlaying.refresh()
+        tickClock()
         resumes++
     }
 
     override fun onStop() {
         super.onStop()
+        try { unregisterReceiver(clockReceiver) } catch (e: IllegalArgumentException) { }
+        nowPlaying.pause()
         appsRepo.stop()
         location.stop()
         connectivity.stop()
@@ -264,7 +287,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) screen = Screen.HOME
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            screen = Screen.HOME
+            pendingPick = null
+            openAfterPick = true
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

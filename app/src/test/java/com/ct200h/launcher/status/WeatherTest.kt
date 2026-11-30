@@ -16,3 +16,15 @@ class WeatherTest {
         assertNull(parseTemperature("""{"current":{"temperature_2m":"warm"}}"""))
     }
 }
+
+class FreshTempTest {
+    private val min = 60_000L
+    @org.junit.Test fun recentReadingIsShown() =
+        org.junit.Assert.assertEquals(9.0, freshTemp(9.0, fetchedAtMs = 0, nowMs = 29 * min)!!, 0.0)
+    @org.junit.Test fun readingOlderThanThirtyMinutesIsHidden() =
+        org.junit.Assert.assertNull(freshTemp(9.0, fetchedAtMs = 0, nowMs = 31 * min))
+    @org.junit.Test fun readingFromTheFutureIsHidden() =
+        org.junit.Assert.assertNull(freshTemp(9.0, fetchedAtMs = 10 * min, nowMs = 0))
+    @org.junit.Test fun noReadingStaysHidden() =
+        org.junit.Assert.assertNull(freshTemp(null, fetchedAtMs = 0, nowMs = 0))
+}

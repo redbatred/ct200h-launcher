@@ -57,8 +57,14 @@ fun MapCard(fix: Fix?, online: Boolean, onOpenNav: () -> Unit, modifier: Modifie
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var tilesShown by remember { mutableStateOf(false) }
+    val latestFix = remember { mutableStateOf(fix) }
+    if (fix != null) latestFix.value = fix
+    val latest = latestFix.value
 
-    val mapView = remember {
+    // Created defensively: on a unit whose graphics driver cannot run the map, the home
+    // screen must still open, just without it.
+    val mapView: MapView? = remember {
+        try {
         MapLibre.getInstance(context.applicationContext)
         val start = lastPosition(context)
         val options = MapLibreMapOptions.createFromAttributes(context)
@@ -81,9 +87,13 @@ fun MapCard(fix: Fix?, online: Boolean, onOpenNav: () -> Unit, modifier: Modifie
                 map = m
             }
         }
+        } catch (t: Throwable) {
+            null
+        }
     }
 
     DisposableEffect(lifecycle) {
+        if (mapView == null) return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> mapView.onStart()
@@ -94,8 +104,6 @@ fun MapCard(fix: Fix?, online: Boolean, onOpenNav: () -> Unit, modifier: Modifie
             }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
         onDispose {
             lifecycle.removeObserver(observer)
             mapView.onPause()
@@ -109,12 +117,14 @@ fun MapCard(fix: Fix?, online: Boolean, onOpenNav: () -> Unit, modifier: Modifie
         val here = fix ?: return@LaunchedEffect
         val target = LatLng(here.lat, here.lon)
         m.animateCamera(CameraUpdateFactory.newLatLngZoom(target, ZOOM), 800)
-        savePosition(context, target)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latest?.let { savePosition(context, LatLng(it.lat, it.lon)) } }
     }
 
     Box(modifier.clip(RoundedCornerShape(u(2f))).background(Palette.MapLand)) {
-        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        val covered = !online && !tilesShown
+        if (mapView != null) AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        val covered = mapView != null && !online && !tilesShown
         if (covered) {
             Box(Modifier.fillMaxSize().background(Palette.MapLand))
         }

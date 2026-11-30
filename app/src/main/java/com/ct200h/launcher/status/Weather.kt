@@ -13,6 +13,15 @@ fun weatherUrl(lat: Double, lon: Double): String =
         lat, lon,
     )
 
+private const val MAX_AGE_MS = 30 * 60 * 1000L
+
+/**
+ * A temperature reading is only worth showing for half an hour. After the unit has been
+ * asleep, or after its clock jumps, an old reading is hidden until a new one arrives.
+ */
+fun freshTemp(celsius: Double?, fetchedAtMs: Long, nowMs: Long): Double? =
+    if (celsius != null && nowMs - fetchedAtMs in 0..MAX_AGE_MS) celsius else null
+
 /** The current temperature in Celsius from an Open-Meteo response, or null if it cannot be read. */
 fun parseTemperature(json: String): Double? = try {
     val value = Json.parseToJsonElement(json).jsonObject["current"]

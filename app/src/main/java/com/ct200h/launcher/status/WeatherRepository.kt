@@ -12,20 +12,31 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A temperature and the wall clock time it was read. */
+data class Reading(val celsius: Double, val atMs: Long)
+
 /** Outside temperature at the car's position. Null whenever it is not known. */
 class WeatherRepository(private val fix: StateFlow<Fix?>, scope: CoroutineScope) {
 
-    private val _celsius = MutableStateFlow<Double?>(null)
-    val celsius: StateFlow<Double?> = _celsius
+    private val _reading = MutableStateFlow<Reading?>(null)
+    val reading: StateFlow<Reading?> = _reading
 
     init {
         scope.launch {
             fix.filterNotNull().first()
+            var lastAttemptMs = 0L
             while (true) {
+                // Compared against the wall clock, so a unit waking from sleep refreshes at once.
+                val now = System.currentTimeMillis()
+                val age = now - (_reading.value?.atMs ?: 0L)
+                val sinceAttempt = now - lastAttemptMs
+                val due = age !in 0..REFRESH_MS && sinceAttempt !in 0..RETRY_MS
                 val here = fix.value
-                val result = if (here == null) null else fetch(here)
-                _celsius.value = result
-                delay(if (result == null) RETRY_MS else REFRESH_MS)
+                if (due && here != null) {
+                    lastAttemptMs = now
+                    fetch(here)?.let { _reading.value = Reading(it, System.currentTimeMillis()) }
+                }
+                delay(CHECK_MS)
             }
         }
     }
@@ -49,5 +60,6 @@ class WeatherRepository(private val fix: StateFlow<Fix?>, scope: CoroutineScope)
     private companion object {
         const val REFRESH_MS = 20 * 60 * 1000L
         const val RETRY_MS = 30 * 1000L
+        const val CHECK_MS = 10 * 1000L
     }
 }
