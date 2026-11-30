@@ -31,4 +31,12 @@ class CarMotionTest {
     }
     @Test fun noPartWaitsLongerThanASecond() =
         Drive.entries.forEach { d -> Part.entries.forEach { assertTrue(lightDelay(d, it) in 0f..1f) } }
+    @Test fun lightRunsFasterOnTheOpenRoadButWithinLimits() {
+        assertEquals(0.65f, flowPace(null), 0f); assertEquals(0.65f, flowPace(0.0), 0f)
+        assertTrue(flowPace(90.0) > flowPace(30.0)); assertEquals(1.6f, flowPace(400.0), 0f)
+    }
+    @Test fun settleStartsAtRestAndEndsAtRest() {
+        assertEquals(0f, settle(0f), 0f); assertEquals(1f, settle(1f), 0f); assertEquals(1f, settle(9f), 0f)
+        assertTrue(settle(0.5f) > 0.5f)
+    }
 }

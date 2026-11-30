@@ -24,14 +24,14 @@ data class Look(val colour: Rgb, val power: Float, val flow: Float = 0f)
 
 internal val ELECTRIC_COLOUR = Rgb(0.10f, 0.38f, 1.00f)
 internal val RECOVERY_COLOUR = Rgb(0.06f, 0.85f, 0.50f)
-internal val ENGINE_COLOUR = Rgb(1.00f, 0.98f, 0.94f)
-internal val FUEL_COLOUR = Rgb(1.00f, 0.50f, 0.10f)
+internal val ENGINE_COLOUR = Rgb(1.00f, 0.34f, 0.10f)
+internal val FUEL_COLOUR = Rgb(1.00f, 0.62f, 0.14f)
 internal val IDLE = Look(Rgb(0.55f, 0.60f, 0.70f), 0.85f)
 
 private const val BRIGHT = 1.9f
 private const val SOFT = 1.1f
-/** White adds up faster than a colour does, so engine-lit parts glow less. */
-private const val ENGINE_GLOW = 1.05f
+/** Engine heat is a deep orange, a little dimmer than the electric blue so it reads as warm rather than loud. */
+private const val ENGINE_GLOW = 1.7f
 private const val SPEED = 0.8f
 
 internal fun looksFor(drive: Drive): Map<Part, Look> {
@@ -117,3 +117,12 @@ internal fun lightDelay(drive: Drive, part: Part): Float {
     }
     return (path.indexOf(part).coerceAtLeast(0)) * STEP
 }
+
+/**
+ * How much faster or slower the running light moves with road speed: slow when the car is
+ * creeping or stopped, quicker on the open road, never frozen and never frantic.
+ */
+internal fun flowPace(speedKmh: Double?): Float = (0.65f + ((speedKmh ?: 0.0) / 90.0).toFloat()).coerceIn(0.65f, 1.6f)
+
+/** Smooth start and stop for a move that runs from 0 to 1. */
+internal fun settle(t: Float): Float { val x = t.coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) * (1f - x) }

@@ -1,5 +1,12 @@
 package com.ct200h.launcher.ui.car
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,10 +83,18 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, onRese
                     preview != null -> shown.label to "Preview. Tap for the next mode, drag to look round the car."
                     else -> carHeadline(state).let { it.first to it.second + " Tap the car for a preview, drag to look round it." }
                 }
-                Column(Modifier.padding(start = u(1f), bottom = u(1.6f))) {
-                    Label(headline, 2.6f, Palette.TextPrimary, FontWeight.Medium)
-                    Spacer(Modifier.height(u(0.6f)))
-                    Label(detail, 1.5f, Palette.TextSecondary, maxLines = 2)
+                // the words change with a short cross fade, in step with the light moving through the car
+                AnimatedContent(
+                    headline to detail,
+                    Modifier.padding(start = u(1f), bottom = u(1.6f)),
+                    transitionSpec = { fadeIn(tween(420, delayMillis = 120)) togetherWith fadeOut(tween(220)) },
+                    label = "mode",
+                ) { (title, line) ->
+                    Column {
+                        Label(title, 2.6f, Palette.TextPrimary, FontWeight.Medium)
+                        Spacer(Modifier.height(u(0.6f)))
+                        Label(line, 1.5f, Palette.TextSecondary, maxLines = 2)
+                    }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(u(1.6f))) {
@@ -129,7 +144,9 @@ private fun Meter(name: String, percent: Double?, color: Color) {
             Label(percentText(percent), 2.4f, Palette.TextPrimary, FontWeight.SemiBold, Modifier.alignByBaseline())
         }
         Box(Modifier.fillMaxWidth().height(u(0.5f)).clip(CircleShape).background(Palette.Track)) {
-            val level = ((percent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
+            val level by animateFloatAsState(
+                ((percent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat(), tween(900, easing = FastOutSlowInEasing), label = "level",
+            )
             Box(Modifier.fillMaxHeight().fillMaxWidth(level).clip(CircleShape).background(color))
         }
     }

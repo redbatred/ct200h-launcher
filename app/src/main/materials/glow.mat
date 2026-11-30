@@ -15,7 +15,8 @@ material {
         { type : float, name : level },
         { type : float, name : solid },
         { type : float, name : slotMin },
-        { type : float, name : slotMax }
+        { type : float, name : slotMax },
+        { type : float, name : lead }
     ]
 }
 vertex {
@@ -34,14 +35,18 @@ fragment {
         vec3 l = normalize(v + vec3(0.15, 1.1, 0.10));
         float lit = max(dot(n, l), 0.0);
         float edge = pow(1.0 - max(dot(n, v), 0.0), 2.6);
-        float form = 0.10 + 0.62 * lit * lit + 0.85 * edge;
+        float form = mix(0.55, 0.10 + 0.62 * lit * lit + 0.85 * edge, materialParams.solid);
         // a part can be lit only part of the way across the car: the battery up to its charge
         float across = (variable_vlocal.z - materialParams.slotMin) / (materialParams.slotMax - materialParams.slotMin);
         float filled = mix(0.16, 1.0, 1.0 - smoothstep(materialParams.level - 0.02, materialParams.level + 0.02, across));
-        float wave = 0.5 + 0.5 * sin(6.2831853 * (getUV0().x * materialParams.bands - materialParams.phase));
-        float run = mix(1.0, 0.22 + 1.45 * wave * wave, materialParams.flow);
+        // running light is a row of pulses, each bright at its leading end with a tail behind it
+        float along = fract(getUV0().x * materialParams.bands - materialParams.phase);
+        along = mix(1.0 - along, along, step(0.0, materialParams.lead));
+        float pulse = along * along * along * smoothstep(1.0, 0.90, along);
+        float run = mix(1.0, 0.28 + 2.1 * pulse, materialParams.flow);
         // unlit parts are faint and see-through so they never hide a lit part behind them
-        float alpha = mix(0.26 * (0.25 + 0.75 * edge), 1.0, materialParams.solid);
+        float soft = pow(1.0 - max(dot(n, v), 0.0), 1.3);
+        float alpha = mix(0.05 + 0.20 * soft, 1.0, materialParams.solid);
         material.baseColor = vec4(materialParams.color * materialParams.power * form * run * filled * alpha, alpha);
     }
 }

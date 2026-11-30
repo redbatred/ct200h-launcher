@@ -88,6 +88,10 @@ class Car3d(context: Context, private val surface: TextureView) {
     private var cellsShown = 1f
     private var bodyLook: MaterialInstance? = null
     private var wheelLook: MaterialInstance? = null
+    private var floorLook: MaterialInstance? = null
+    private var road = 0f
+    private var roadShown = 0f
+    private var arrive = 0f
     private val wheels = mutableListOf<Pair<Int, FloatArray>>()
     private var wheelAngle = 0f
     private var wheelRate = 0f
@@ -229,10 +233,17 @@ class Car3d(context: Context, private val surface: TextureView) {
             wheels += entity to transforms.getTransform(transforms.getInstance(entity), FloatArray(16))
         }
 
+        val floor = material("car3d/floor.filamat").createInstance().also { owned += it }
+        floor.setParameter("tint", 0.62f, 0.70f, 0.86f)
+        floor.setParameter("glow", 0f); floor.setParameter("lines", 0f); floor.setParameter("scroll", 0f)
+        dress(car, "floor", floor)
+        floorLook = floor
+
         for (part in Part.entries) {
             val instance = glow.createInstance().also { owned += it }
             instance.setParameter("bands", part.bands)
             instance.setParameter("level", 2f)
+            instance.setParameter("lead", 1f)
             instance.setParameter("slotMin", if (part == Part.BATTERY) BATTERY_FROM else 0f)
             instance.setParameter("slotMax", if (part == Part.BATTERY) BATTERY_TO else 1f)
             dress(car, part.node, instance)
@@ -306,7 +317,8 @@ class Car3d(context: Context, private val surface: TextureView) {
                 ease(now.flow, to.flow, 3f, dt),
             )
             shown[part] = next
-            phase[part] = (phase.getValue(part) + next.flow * dt) % 1000f
+            phase[part] = (phase.getValue(part) + next.flow * flowPace(speedKmh) * dt) % 1000f
+            if (to.flow != 0f) instance.setParameter("lead", if (to.flow > 0f) 1f else -1f)
             val amount = ease(flowing.getValue(part), if (to.flow != 0f) 1f else 0f, 3f, dt)
             flowing[part] = amount
             instance.setParameter("color", next.colour.r, next.colour.g, next.colour.b)
@@ -336,12 +348,25 @@ class Car3d(context: Context, private val surface: TextureView) {
             transforms.setTransform(transforms.getInstance(entity), m)
         }
 
-        // a slow drift of a few degrees keeps the picture from looking frozen
+        // the ground: a pool of light under the car, and road marks that slide back with speed
+        val metresPerSecond = (speedKmh / 3.6).toFloat().coerceAtLeast(0f)
+        road = (road + metresPerSecond * 0.42f * 0.22f * dt) % 1000f
+        roadShown = ease(roadShown, if (metresPerSecond > 0.5f) 1f else 0f, 1.5f, dt)
+        floorLook?.let {
+            it.setParameter("glow", intro)
+            it.setParameter("lines", roadShown * intro)
+            it.setParameter("scroll", road)
+        }
+
+        // the camera arrives with a slow sweep the first time, then drifts a few degrees so it never looks frozen
+        arrive = (arrive + dt / 2.2f).coerceAtMost(1f)
+        val away = 1f - settle(arrive)
         val drift = 2.5f * sin(clock * 0.35f)
-        val y = Math.toRadians((yaw + drift).toDouble())
-        val p = Math.toRadians(PITCH.toDouble())
+        val y = Math.toRadians((yaw + drift - 46f * away).toDouble())
+        val p = Math.toRadians((PITCH + 7f * away).toDouble())
+        val reach = DISTANCE + 2.4 * away
         camera.lookAt(
-            DISTANCE * cos(p) * sin(y), LOOK_AT_HEIGHT + DISTANCE * sin(p), DISTANCE * cos(p) * cos(y),
+            reach * cos(p) * sin(y), LOOK_AT_HEIGHT + reach * sin(p), reach * cos(p) * cos(y),
             0.0, LOOK_AT_HEIGHT, 0.0,
             0.0, 1.0, 0.0,
         )
