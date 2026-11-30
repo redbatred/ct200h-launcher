@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.view.Choreographer
 import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceView
 import com.ct200h.launcher.car.Drive
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
@@ -45,7 +45,7 @@ private const val LOOK_AT_HEIGHT = 0.62
 private val WARM_MODES = listOf(Drive.READY, Drive.REGEN, Drive.ENGINE, Drive.ELECTRIC)
 
 /**
- * Draws the 3D car into a [TextureView]: a see-through silver body with the battery, cable,
+ * Draws the 3D car straight onto a [SurfaceView], which the system shows without redrawing the rest of the screen: a see-through silver body with the battery, cable,
  * motor, engine and drive shafts inside it, lit and animated according to [drive].
  *
  * The engine and the car are built once by [start], which also draws a few frames off screen
@@ -104,6 +104,9 @@ class Car3d(context: Context) {
     private var sinceChange = 10f
     private var running = false
     private var attached = false
+    private var statFrames = 0
+    private var statDrawn = 0
+    private var statSince = 0L
     private var warmChain: SwapChain? = null
     private var warmLeft = 0
     private var firstFrame = true
@@ -120,13 +123,17 @@ class Car3d(context: Context) {
         view.scene = scene
         view.camera = camera
         renderer.clearOptions = renderer.clearOptions.apply { clear = true; clearColor = floatArrayOf(0f, 0f, 0f, 1f) }
-        view.bloomOptions = view.bloomOptions.apply { enabled = true; strength = 0.14f; levels = 5; resolution = 256 }
+        // no bloom: it cost several extra passes every frame for a glow that was barely visible
+        view.bloomOptions = view.bloomOptions.apply { enabled = false }
         // linear tone mapping keeps the blue and green saturated instead of washing out to white
         view.colorGrading = ColorGrading.Builder().toneMapping(ColorGrading.ToneMapping.LINEAR).build(engine).also { owned += it }
         view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = true; sampleCount = 4 }
         // nothing here needs these, and each costs a pass on a small graphics chip
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
+        view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
+        view.isPostProcessingEnabled = true
+        view.isFrontFaceWindingInverted = false
         view.setShadowingEnabled(false)
         view.setScreenSpaceRefractionEnabled(false)
         view.renderQuality = view.renderQuality.apply { hdrColorBuffer = View.QualityLevel.LOW }
@@ -178,7 +185,7 @@ class Car3d(context: Context) {
     }
 
     /** Puts the car on [surface] and starts drawing. The arrival sweep and fade play each time. */
-    fun attach(surface: TextureView) {
+    fun attach(surface: SurfaceView) {
         detach()
         endWarmUp()
         intro = 0f; arrive = 0f; firstFrame = true; attachedAt = System.nanoTime()
@@ -341,7 +348,16 @@ class Car3d(context: Context) {
             lastFrame = nanos
             update(dt)
             val chain = swapChain ?: return
+            // a plain count of frames drawn and frames the chip was too busy to take, every few seconds
+            statFrames++
+            if (statSince == 0L) statSince = nanos
+            if (nanos - statSince > 4_000_000_000L) {
+                val seconds = (nanos - statSince) / 1e9f
+                android.util.Log.i("Car3d", "fps %.1f drawn, %.1f asked, %d skipped".format(statDrawn / seconds, statFrames / seconds, statFrames - statDrawn))
+                statFrames = 0; statDrawn = 0; statSince = nanos
+            }
             if (uiHelper.isReadyToRender && renderer.beginFrame(chain, nanos)) {
+                statDrawn++
                 renderer.render(view)
                 renderer.endFrame()
                 if (firstFrame) {

@@ -18,7 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import android.view.TextureView
+import android.view.SurfaceView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -118,7 +118,7 @@ fun CarRender(drive: Drive, batteryPct: Double?, speedKmh: Double?, modifier: Mo
     ) {
         AndroidView(
             factory = { context ->
-                TextureView(context).also { surface ->
+                SurfaceView(context).also { surface ->
                     val stage = CarStage.car(context)
                     if (stage == null) failed = true else { stage.attach(surface); car = stage }
                 }
