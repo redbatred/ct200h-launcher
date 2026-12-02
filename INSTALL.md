@@ -232,7 +232,10 @@ Type a month and a year, such as "03 2027". From thirty days before, a line appe
 field to clear one.
 
 Only one line shows beside the date at a time: a problem with the car comes first, then a date that is due
-or overdue, then ice, then a date that is only coming up.
+or overdue, then "No internet", then ice, then a date that is only coming up.
+
+"No internet" appears once the unit has been without a connection for fifteen seconds. Touch it to open
+the list of Wi-Fi networks and join the hotspot.
 
 When that line says "Low fuel", touching it shows the fuel stations near you on the map.
 
@@ -245,4 +248,5 @@ same level. The level turns grey while it is silenced.
 
 Buttons answer a touch with one short, soft click, as fitted car screens do. It follows the music volume a
 little so it can be heard over it, and never gets loud. To turn it off: settings, Driving, "Click when a
-button is touched". If it is too loud or too quiet on the unit, tell me and it can be retuned.
+button is touched". On a unit that can vibrate (most cannot), the lightest tick goes with the click and
+is switched off with it. If it is too loud or too quiet on the unit, tell me and it can be retuned.

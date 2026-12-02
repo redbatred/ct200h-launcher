@@ -20,6 +20,7 @@ object TouchSound {
     /** How loud the music is set, 0 to 1, kept up to date by the home screen. */
     @Volatile var musicShare = 0.5f
     private var pool: SoundPool? = null
+    private var buzzer: android.os.Vibrator? = null
     private var tick = 0
 
     fun prepare(context: Context) {
@@ -32,11 +33,16 @@ object TouchSound {
             tick = made.load(context.applicationContext, R.raw.tick, 1)
             pool = made
         }
+        // most head units have nothing to buzz with; where one does, the lightest tick goes with the click
+        buzzer = runCatching { context.applicationContext.getSystemService(android.os.Vibrator::class.java)?.takeIf { it.hasVibrator() } }.getOrNull()
     }
 
     fun play() {
         if (!on) return
         val level = clickLevel(musicShare)
         runCatching { pool?.play(tick, level, level, 1, 0, 1f) }
+        if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
+            buzzer?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK))
+        }
     }
 }

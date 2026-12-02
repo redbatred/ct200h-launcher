@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
     private var volume by mutableStateOf(0f)
     private var muted by mutableStateOf(false)
     private var panelOpen by mutableStateOf(false)
+    private var offlineFor by mutableStateOf<Long?>(null)
     /** The screen is resting: black with the time, until it is touched. */
     private var screenOff by mutableStateOf(false)
     /** The brightness day and night ask for; -1 leaves it to the unit. */
@@ -694,6 +695,11 @@ class MainActivity : ComponentActivity() {
                 applyBrightness()
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            // how long the unit has been without internet, counted while it lasts
+            androidx.compose.runtime.LaunchedEffect(online) {
+                offlineFor = null
+                if (!online) { val since = android.os.SystemClock.elapsedRealtime(); while (true) { offlineFor = android.os.SystemClock.elapsedRealtime() - since; kotlinx.coroutines.delay(5000) } }
+            }
             androidx.compose.runtime.LaunchedEffect(Unit) { com.ct200h.launcher.ui.TouchSound.prepare(applicationContext) }
             androidx.compose.runtime.LaunchedEffect(settings.touchSound, volume) {
                 com.ct200h.launcher.ui.TouchSound.on = settings.touchSound; com.ct200h.launcher.ui.TouchSound.musicShare = volume
@@ -720,9 +726,18 @@ class MainActivity : ComponentActivity() {
                     car = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null,
                     ice = com.ct200h.launcher.car.notice(com.ct200h.launcher.car.CarReadings(), outsideC = freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
                     due = com.ct200h.launcher.car.dueNotice(settings.reminders, clock.toLocalDate()),
+                    offline = com.ct200h.launcher.car.offlineNotice(offlineFor),
                 )
                 // a notice that can be acted on is a button: low fuel shows the fuel stations nearby
-                val noticeAction: (() -> Unit)? = notice?.title?.let { com.ct200h.launcher.car.noticeSearch(it) }?.let { what -> { searchNear(what) } }
+                val noticeAction: (() -> Unit)? = notice?.title?.let { title ->
+                    val what = com.ct200h.launcher.car.noticeSearch(title)
+                    when {
+                        what != null -> ({ searchNear(what) })
+                        // no internet: straight to the list of networks, where the hotspot can be joined
+                        com.ct200h.launcher.car.noticeOpensNetworks(title) -> ({ openNetworks() })
+                        else -> null
+                    }
+                }
                 CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title, com.ct200h.launcher.ui.home.LocalNoticeAction provides noticeAction) {
                     if (settingsLoaded && !settings.setupDone) {
                         SetupFlow(
@@ -858,10 +873,7 @@ class MainActivity : ComponentActivity() {
                             shortcuts = listOf(
                                 com.ct200h.launcher.ui.Shortcut(if (wifiOn) "Wi-Fi on" else "Wi-Fi off", keepOpen = isOwner) { toggleWifi() },
                                 com.ct200h.launcher.ui.Shortcut(if (bluetoothOn) "Bluetooth on" else "Bluetooth off", keepOpen = isOwner) { toggleBluetooth() },
-                                com.ct200h.launcher.ui.Shortcut("Networks") {
-                                    // in owner mode the launcher lists and joins networks itself; otherwise Android's screen does
-                                    if (isOwner) { wifiMessage = null; wifiOpen = true } else openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
-                                },
+                                com.ct200h.launcher.ui.Shortcut("Networks") { openNetworks() },
                                 com.ct200h.launcher.ui.Shortcut("Screen off") { restScreen() },
                                 com.ct200h.launcher.ui.Shortcut("Sound") { openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Display") { openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
@@ -994,6 +1006,12 @@ class MainActivity : ComponentActivity() {
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
         else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true; ShellService.adorn(true) }
+    }
+
+    /** The list of Wi-Fi networks: in owner mode this screen's own, which can join them; otherwise Android's. */
+    private fun openNetworks() {
+        if (isOwner) { wifiMessage = null; if (navFront) leaving { wifiOpen = true } else wifiOpen = true }
+        else openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
     }
 
     /** Shows places of one kind near the car on the map, in the frame where the unit allows it. */

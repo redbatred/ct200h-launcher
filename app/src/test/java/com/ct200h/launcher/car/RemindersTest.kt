@@ -48,4 +48,15 @@ class RemindersTest {
     @Test fun nothingToSayIsNull() = assertNull(topNotice(null, null, null))
 
     @Test fun lowFuelLeadsToFuelStations() { assertEquals("petrol station", noticeSearch("Low fuel")); assertNull(noticeSearch("Ice possible")) }
+
+    private val offline = Notice("No internet", "")
+    @Test fun noInternetComesBeforeIceAndBeforeADateThatCanWait() {
+        assertEquals(offline, topNotice(null, ice, soon, offline))
+        assertEquals(offline, topNotice(null, null, soon, offline))
+        assertEquals(now.notice, topNotice(null, null, now, offline))
+    }
+    @Test fun aShortGapInTheConnectionSaysNothing() = assertNull(offlineNotice(offlineForMs = 8_000))
+    @Test fun aLastingOneIsSaid() = assertEquals("No internet", offlineNotice(offlineForMs = 20_000)!!.title)
+    @Test fun beingOnlineSaysNothing() = assertNull(offlineNotice(offlineForMs = null))
+    @Test fun noInternetLeadsToTheNetworkList() { assertEquals(true, noticeOpensNetworks("No internet")); assertEquals(false, noticeOpensNetworks("Low fuel")) }
 }

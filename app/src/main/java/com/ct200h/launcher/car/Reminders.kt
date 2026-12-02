@@ -47,10 +47,21 @@ internal fun dueNotice(dates: Map<Reminder, YearMonth>, today: LocalDate): Due? 
 
 /**
  * The one line shown beside the date. The car's own trouble first, then a date that is due or overdue,
- * then ice on the road, then a date that is only coming up.
+ * then having no internet (which can be put right there and then), then ice on the road, then a date that
+ * is only coming up.
  */
-internal fun topNotice(car: Notice?, ice: Notice?, due: Due?): Notice? =
-    car ?: due?.takeIf { it.pressing }?.notice ?: ice ?: due?.notice
+internal fun topNotice(car: Notice?, ice: Notice?, due: Due?, offline: Notice? = null): Notice? =
+    car ?: due?.takeIf { it.pressing }?.notice ?: offline ?: ice ?: due?.notice
+
+/** A gap in the connection shorter than this is the hotspot settling, not worth a word. */
+private const val OFFLINE_WORTH_SAYING_MS = 15_000L
+
+/** Says the unit has no internet once it has been without for a while. [offlineForMs] is null while online. */
+internal fun offlineNotice(offlineForMs: Long?): Notice? =
+    if (offlineForMs != null && offlineForMs >= OFFLINE_WORTH_SAYING_MS) Notice("No internet", "The map, the weather and drive times need the hotspot.") else null
+
+/** Whether touching a notice should show the list of Wi-Fi networks. */
+internal fun noticeOpensNetworks(title: String): Boolean = title == "No internet"
 
 /** What to look for on the map when a notice is touched, if touching it can help. */
 internal fun noticeSearch(title: String): String? = if (title == "Low fuel") "petrol station" else null
