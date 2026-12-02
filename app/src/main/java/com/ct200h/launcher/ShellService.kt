@@ -155,6 +155,9 @@ class ShellService : AccessibilityService() {
         ).apply { gravity = Gravity.START or Gravity.TOP; x = 0; y = 0 }
         runCatching { getSystemService(WindowManager::class.java).addView(lid, lidParams); cover = lid }
         adorn(adornWanted)
+        // the home screen may have been up before this service was: have it send the strip's picture now,
+        // rather than leave Android's window buttons showing until something happens to redraw
+        MainActivity.current?.let { home -> home.runOnUiThread { home.onShellReady() } }
         try { getSystemService(WindowManager::class.java).addView(box, params); pill = box}
         catch (problem: Throwable) { android.util.Log.e("Shell", "control could not be added", problem) }
     }

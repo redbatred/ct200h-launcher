@@ -36,5 +36,9 @@ class DisplacedTest {
 class WindowedTest {
     @org.junit.Test fun anAppFillingTheScreenIsNotWindowed() = org.junit.Assert.assertEquals(false, windowed(Frame(0, 0, 2000, 1200), 2000, 1200))
     @org.junit.Test fun roomLeftForAndroidsBarsIsStillFullScreen() = org.junit.Assert.assertEquals(false, windowed(Frame(0, 48, 2000, 1140), 2000, 1200))
+    @org.junit.Test fun oneOfTwoPanesSideBySideIsNotWindowed() {
+        org.junit.Assert.assertEquals(false, windowed(Frame(0, 0, 820, 1200), 2000, 1200))
+        org.junit.Assert.assertEquals(false, windowed(Frame(820, 0, 2000, 1200), 2000, 1200))
+    }
     @org.junit.Test fun anAppInASmallWindowIsWindowed() = org.junit.Assert.assertEquals(true, windowed(Frame(301, 144, 1397, 1107), 2000, 1200))
 }

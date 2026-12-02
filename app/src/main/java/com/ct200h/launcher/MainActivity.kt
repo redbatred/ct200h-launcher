@@ -234,7 +234,8 @@ class MainActivity : ComponentActivity() {
      */
     fun fixWindowed(pkg: String) {
         val now = android.os.SystemClock.uptimeMillis()
-        if (!isOwner || pkg == packageName || now - (fixedAt[pkg] ?: 0L) < 30_000) return
+        // Android's own settings are never closed like this, whatever shape their windows take
+        if (!isOwner || pkg == packageName || pkg == "com.android.settings" || now - (fixedAt[pkg] ?: 0L) < 30_000) return
         fixedAt[pkg] = now
         val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
         val admin = android.content.ComponentName(this, AdminReceiver::class.java)
@@ -251,11 +252,40 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Whether the framed map belongs on screen right now: Home is showing with nothing over it, and the map app exists. */
-    private fun wantsMap(): Boolean =
-        screen == Screen.HOME && !panelOpen && !wifiOpen && !screenOff && pendingPick == null && introDone && settings.setupDone &&
-            (settings.slots[Slot.NAV] ?: GOOGLE_MAPS) in installed()
+    private fun wantsMap(): Boolean = com.ct200h.launcher.launch.mapWanted(
+        onHome = screen == Screen.HOME,
+        covered = panelOpen || wifiOpen || screenOff || pendingPick != null,
+        away = away,
+        ready = introDone && settings.setupDone,
+        installed = (settings.slots[Slot.NAV] ?: GOOGLE_MAPS) in installed(),
+    )
 
-    private fun closePanel() { if (screen == Screen.HOME && !wifiOpen && !screenOff) arriving { panelOpen = false } else panelOpen = false }
+    /**
+     * Set the moment another app or one of Android's own screens is opened from here. Until this screen
+     * has been left and come back to, the map is not put in front and nothing of this screen (the map's
+     * corners, the strip above it, a held picture) is left lying over the app that was asked for.
+     */
+    private var away = false
+    private var wasLeft = false
+
+    private fun goingAway() {
+        away = true; wasLeft = false
+        navFront = false
+        ShellService.adorn(false)
+        uncover()
+        // if nothing actually opened, this screen is never left: carry on as before
+        lifecycleScope.launch { kotlinx.coroutines.delay(3000); if (away && !wasLeft) { away = false; syncNav() } }
+    }
+
+    /** Opens one of Android's own screens, standing the map down first. False when this unit does not have it. */
+    private fun openSystem(action: String): Boolean {
+        goingAway()
+        val opened = appLauncher.openSystem(action)
+        if (!opened) { away = false; syncNav() }
+        return opened
+    }
+
+    private fun closePanel() { if (screen == Screen.HOME && !wifiOpen && !screenOff && !away) arriving { panelOpen = false } else panelOpen = false }
 
     /** Sets the backlight: as low as it goes while the screen rests, else what was set by hand, else day or night. */
     private fun applyBrightness() {
@@ -272,7 +302,11 @@ class MainActivity : ComponentActivity() {
         if (screen == Screen.HOME && !panelOpen) arriving(wake) else wake()
     }
 
+    /** Called when [ShellService] has just started: everything it shows for this screen is set up afresh. */
+    fun onShellReady() { stripPending = false; syncNav() }
+
     private var stripPending = false
+    private var stripAsked = 0L
     private var stripAgain = false
     private val stripPictures = arrayOfNulls<android.graphics.Bitmap>(2)
     private var stripTurn = 0
@@ -285,12 +319,13 @@ class MainActivity : ComponentActivity() {
     private fun refreshStrip() {
         if (!ShellService.adornWanted || ShellService.instance == null) return
         // a frame drawn while a picture is being taken means that picture may already be old: take another after it
-        if (stripPending) { stripAgain = true; return }
+        // a picture that never came back must not hold up every later one
+        if (stripPending && android.os.SystemClock.uptimeMillis() - stripAsked < 1000) { stripAgain = true; return }
         val w = window.decorView.width; val h = window.decorView.height
         val frame = com.ct200h.launcher.launch.navFrame(w, h)
         val bar = com.ct200h.launcher.launch.buttonBar(android.os.Build.VERSION.SDK_INT, resources.displayMetrics.density).coerceAtMost(frame.top)
         if (bar <= 0 || w == 0) return
-        stripPending = true
+        stripPending = true; stripAsked = android.os.SystemClock.uptimeMillis()
         afterFrames(1) {
             // two pictures take turns, so the one on screen is never the one being written
             stripTurn = 1 - stripTurn
@@ -461,10 +496,11 @@ class MainActivity : ComponentActivity() {
 
     private fun openApp(pkg: String): Boolean {
         val framed = frameFor(pkg) != null && appLauncher.windowsAllowed()
-        if (framed) screen = Screen.HOME
+        if (framed) screen = Screen.HOME else goingAway()
         val opened = appLauncher.open(pkg, frameFor(pkg))
         if (opened && framed) { windowedNav = pkg; ShellService.framed = pkg; mapExpanded = false; navFront = true; ShellService.adorn(true) }
         else if (opened) { navFront = false; ShellService.adorn(false) }
+        if (!opened && !framed) { away = false; syncNav() }
         if (opened) recentApps = com.ct200h.launcher.launch.noteOpened(recentApps, pkg)
         return opened
     }
@@ -514,13 +550,13 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleWifi() {
         val done = isOwner && runCatching { wifi.setWifiEnabled(!wifiOn) }.getOrDefault(false)
-        if (!done) appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
+        if (!done) openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
         lifecycleScope.launch { repeat(4) { kotlinx.coroutines.delay(800); readRadios() } }
     }
     @Suppress("DEPRECATION", "MissingPermission")
     private fun toggleBluetooth() {
         val done = isOwner && runCatching { if (bluetoothOn) bluetooth!!.disable() else bluetooth!!.enable() }.getOrDefault(false)
-        if (!done) appLauncher.openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+        if (!done) openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
         lifecycleScope.launch { repeat(4) { kotlinx.coroutines.delay(800); readRadios() } }
     }
 
@@ -804,18 +840,18 @@ class MainActivity : ComponentActivity() {
                                 com.ct200h.launcher.ui.Shortcut(if (bluetoothOn) "Bluetooth on" else "Bluetooth off", keepOpen = isOwner) { toggleBluetooth() },
                                 com.ct200h.launcher.ui.Shortcut("Networks") {
                                     // in owner mode the launcher lists and joins networks itself; otherwise Android's screen does
-                                    if (isOwner) { wifiMessage = null; wifiOpen = true } else appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                                    if (isOwner) { wifiMessage = null; wifiOpen = true } else openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
                                 },
                                 com.ct200h.launcher.ui.Shortcut("Screen off") { restScreen() },
-                                com.ct200h.launcher.ui.Shortcut("Sound") { appLauncher.openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
-                                com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Sound") { openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Display") { openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Auto dim") { handBrightness = null; applyBrightness() },
                             ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
                             onClose = ::closePanel,
                             recent = recentApps.map { pkg -> com.ct200h.launcher.ui.Shortcut(appsRepo.label(pkg) ?: pkg) { openApp(pkg) } },
                             notes = notesNow.map { n ->
                                 com.ct200h.launcher.ui.Shortcut(listOf(appsRepo.label(n.pkg) ?: "", n.title, n.text).filter { it.isNotBlank() }.joinToString("   ")) {
-                                    runCatching { n.open?.send() }
+                                    openNotice(n.open)
                                 }
                             },
                         )
@@ -842,15 +878,15 @@ class MainActivity : ComponentActivity() {
             setLouderAtSpeed = { on -> lifecycleScope.launch { prefs.setLouderAtSpeed(on) } },
             setDriveTimes = { on -> lifecycleScope.launch { prefs.setDriveTimes(on) } },
             setDue = { kind, due -> lifecycleScope.launch { prefs.setDue(kind, due) } },
-            openMediaAccess = { appLauncher.openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+            openMediaAccess = { openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             requestLocation = ::requestLocation,
-            openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
-            openAndroidSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_SETTINGS) },
+            openHomeSettings = { openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
+            openAndroidSettings = { openSystem(android.provider.Settings.ACTION_SETTINGS) },
             pairedPlugs = obd::pairedPlugs,
             bluetoothAllowed = obd::hasPermission,
             requestBluetooth = { bluetoothRequest.launch(Manifest.permission.BLUETOOTH_CONNECT) },
             choosePlug = { plug -> lifecycleScope.launch { prefs.setPlug(plug.address, plug.name) } },
-            openBluetoothSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
+            openBluetoothSettings = { openSystem(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
         )
     }
 
@@ -946,6 +982,20 @@ class MainActivity : ComponentActivity() {
         if (appLauncher.windowsAllowed()) arriving { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME }
     }
 
+    /**
+     * Opens what a notification leads to. Recent Android only lets that through when the app passing it on
+     * says it may, which this screen, being the one in front, is entitled to do.
+     */
+    private fun openNotice(open: android.app.PendingIntent?) {
+        if (open == null) return
+        goingAway()
+        val options = android.app.ActivityOptions.makeBasic().apply {
+            if (android.os.Build.VERSION.SDK_INT >= 34) pendingIntentBackgroundActivityStartMode = android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        }.toBundle()
+        val sent = runCatching { open.send(this, 0, null, null, null, null, options) }.isSuccess
+        if (!sent) { away = false; syncNav() }
+    }
+
     private val clockReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) = tickClock()
     }
@@ -971,6 +1021,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        wasLeft = true
         lendHome()
         ShellService.adorn(false)
     }
@@ -990,6 +1041,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // back from whatever was opened: the map may return
+        if (wasLeft) { wasLeft = false; away = false }
         location.start()
         nowPlaying.refresh()
         tickClock()

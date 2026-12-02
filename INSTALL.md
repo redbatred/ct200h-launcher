@@ -169,6 +169,10 @@ While Home is showing, the launcher keeps an eye on the map:
 - If any other app ever opens as a small floating window (Android does this to apps started from inside
   the map, and then remembers it), it is closed and opened again full screen. This also needs the owner step.
 
+- When you open another app or one of Android's own screens (from the panel, a notification, the rail or
+  the Apps screen), the map stands down until you come back, so nothing of the home screen is left lying
+  over what you opened.
+
 To tell where the map's window is, the "CT200h Home and Back" accessibility service looks at the list of
 windows on screen. It does not read what any app is showing.
 

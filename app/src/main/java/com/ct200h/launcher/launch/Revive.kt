@@ -12,3 +12,10 @@ internal fun shouldRevive(wasShowing: Boolean, alive: Boolean): Boolean = wasSho
  * that cannot start is not hammered.
  */
 internal fun mapRetryMs(triesInARow: Int): Long = if (triesInARow < 3) 2_000L else 30_000L
+
+/**
+ * Whether the framed map belongs on screen: Home is showing, nothing of the home screen's own lies over
+ * it, the driver has not just opened another app, and there is a map app to show.
+ */
+internal fun mapWanted(onHome: Boolean, covered: Boolean, away: Boolean, ready: Boolean, installed: Boolean): Boolean =
+    onHome && !covered && !away && ready && installed

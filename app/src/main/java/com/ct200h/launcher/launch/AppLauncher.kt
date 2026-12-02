@@ -23,11 +23,14 @@ internal fun displaced(wanted: Frame, actual: Frame, slack: Int = 3): Boolean =
         kotlin.math.abs(wanted.right - actual.right) > slack || kotlin.math.abs(wanted.bottom - actual.bottom) > slack
 
 /**
- * Whether an app's window is a small floating one rather than the whole screen. Room given up to
- * Android's own bars at the top or bottom does not count.
+ * Whether an app's window is a small floating one rather than part of a full screen. A floating window
+ * stands clear of both sides of the screen. A full-screen app reaches both, and an app that lays itself
+ * out as two panes side by side (Android's settings do) has each pane against one side.
  */
-internal fun windowed(actual: Frame, screenWidth: Int, screenHeight: Int): Boolean =
-    actual.right - actual.left < screenWidth * 0.95 || actual.bottom - actual.top < screenHeight * 0.8
+internal fun windowed(actual: Frame, screenWidth: Int, screenHeight: Int): Boolean {
+    val margin = screenWidth / 50
+    return actual.left > margin && actual.right < screenWidth - margin
+}
 
 /**
  * Where the navigation app sits when it is shown inside this home screen: exactly over the
