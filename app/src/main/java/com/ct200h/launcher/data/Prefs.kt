@@ -31,9 +31,13 @@ data class Settings(
     /** Where the home and work addresses were found on the map, once looked up. */
     val homeAt: Pair<Double, Double>? = null,
     val workAt: Pair<Double, Double>? = null,
+    /** What the map calls the places those addresses matched. */
+    val homeFound: String? = null,
+    val workFound: String? = null,
 )
 
 private val Context.store by preferencesDataStore("launcher")
+private const val SEP = "\u0001"
 
 class Prefs(private val context: Context) {
 
@@ -53,10 +57,12 @@ class Prefs(private val context: Context) {
 
     /** A stored position counts only for the address it was looked up for. */
     private fun at(stored: String?, address: String): Pair<Double, Double>? {
-        val parts = stored?.split("|", limit = 3) ?: return null
-        if (parts.size != 3 || parts[2] != address) return null
+        val parts = stored?.split(SEP) ?: return null
+        if (parts.size != 4 || parts[3] != address) return null
         return (parts[0].toDoubleOrNull() ?: return null) to (parts[1].toDoubleOrNull() ?: return null)
     }
+    private fun found(stored: String?, address: String): String? =
+        stored?.split(SEP)?.takeIf { it.size == 4 && it[3] == address }?.get(2)
 
     val settings: Flow<Settings> = context.store.data
         .catch { emit(emptyPreferences()) }
@@ -79,6 +85,8 @@ class Prefs(private val context: Context) {
                 driveTimes = p[driveTimesKey] ?: false,
                 homeAt = at(p[atKey(true)], p[homeKey].orEmpty()),
                 workAt = at(p[atKey(false)], p[workKey].orEmpty()),
+                homeFound = found(p[atKey(true)], p[homeKey].orEmpty()),
+                workFound = found(p[atKey(false)], p[workKey].orEmpty()),
             )
         }
 
@@ -113,7 +121,9 @@ class Prefs(private val context: Context) {
     suspend fun setNightDim(on: Boolean) { context.store.edit { it[nightDimKey] = on } }
     suspend fun setSpeedLimit(on: Boolean) { context.store.edit { it[speedLimitKey] = on } }
     suspend fun setDriveTimes(on: Boolean) { context.store.edit { it[driveTimesKey] = on } }
-    suspend fun setPlaceAt(isHome: Boolean, address: String, lat: Double, lon: Double) { context.store.edit { it[atKey(isHome)] = "$lat|$lon|$address" } }
+    suspend fun setPlaceAt(isHome: Boolean, address: String, lat: Double, lon: Double, label: String) {
+        context.store.edit { it[atKey(isHome)] = listOf(lat, lon, label.replace(SEP, " "), address).joinToString(SEP) }
+    }
     suspend fun setLouderAtSpeed(on: Boolean) { context.store.edit { it[louderKey] = on } }
 
     suspend fun setSetupDone() {

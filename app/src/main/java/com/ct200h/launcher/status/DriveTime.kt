@@ -26,12 +26,33 @@ import kotlinx.serialization.json.jsonPrimitive
 internal fun geocodeUrl(address: String): String =
     "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + URLEncoder.encode(address, "UTF-8")
 
-/** Latitude and longitude of the first match, or null when the address is not known. */
-internal fun parseGeocode(json: String): Pair<Double, Double>? = runCatching {
+/** Where an address was found, and what the map calls the place that matched, so the owner can see it is the right one. */
+data class Found(val lat: Double, val lon: Double, val label: String)
+
+/** The first match, or null when the address is not known. */
+internal fun parseGeocode(json: String): Found? = runCatching {
     val first = Json.parseToJsonElement(json).jsonArray.firstOrNull()?.jsonObject ?: return null
     val lat = first["lat"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: return null
     val lon = first["lon"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: return null
-    lat to lon
+    val name = first["display_name"]?.jsonPrimitive?.content.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(2).joinToString(", ")
+    Found(lat, lon, name)
+}.getOrNull()
+
+/**
+ * The second question, for an address the first service does not know: a search by name (a school, a
+ * bank, a shop) on the public Photon service, looking near the car first. The car's position is
+ * rounded to about ten kilometres before it is sent.
+ */
+internal fun placeSearchUrl(text: String, nearLat: Double, nearLon: Double): String =
+    "https://photon.komoot.io/api/?limit=1&q=" + URLEncoder.encode(text, "UTF-8") + String.format(Locale.US, "&lat=%.1f&lon=%.1f", nearLat, nearLon)
+
+internal fun parsePlaceSearch(json: String): Found? = runCatching {
+    val first = Json.parseToJsonElement(json).jsonObject["features"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+    val at = first["geometry"]?.jsonObject?.get("coordinates")?.jsonArray ?: return null
+    val p = first["properties"]?.jsonObject
+    fun text(key: String) = p?.get(key)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+    val name = text("name") ?: listOfNotNull(text("street"), text("housenumber")).joinToString(" ")
+    Found(at[1].jsonPrimitive.doubleOrNull ?: return null, at[0].jsonPrimitive.doubleOrNull ?: return null, listOfNotNull(name.takeIf { it.isNotBlank() }, text("city")).joinToString(", "))
 }.getOrNull()
 
 /**
@@ -74,7 +95,7 @@ internal fun routeDue(askedAt: Pair<Double, Double>?, askedMs: Long, lat: Double
  *
  * @param remember stores where an address was found, so it is never looked up again
  */
-class DriveTimes(private val scope: CoroutineScope, private val remember: (isHome: Boolean, address: String, lat: Double, lon: Double) -> Unit) {
+class DriveTimes(private val scope: CoroutineScope, private val remember: (isHome: Boolean, address: String, found: Found) -> Unit) {
     private val _times = MutableStateFlow<Map<Boolean, Double>>(emptyMap())
     /** Seconds to drive to Home (true) and Work (false); a place with no answer is absent. */
     val times: StateFlow<Map<Boolean, Double>> = _times
@@ -82,6 +103,9 @@ class DriveTimes(private val scope: CoroutineScope, private val remember: (isHom
     private var askedMs = 0L
     private var askedFor = ""
     private val notFound = mutableSetOf<String>()
+    private val _missing = MutableStateFlow<Set<String>>(emptySet())
+    /** Addresses neither service could place on the map. */
+    val missing: StateFlow<Set<String>> = _missing
     private var job: Job? = null
 
     fun update(on: Boolean, fix: Fix?, online: Boolean, home: Place, homeAt: Pair<Double, Double>?, work: Place, workAt: Pair<Double, Double>?) {
@@ -97,10 +121,14 @@ class DriveTimes(private val scope: CoroutineScope, private val remember: (isHom
                 if (place.address.isBlank() || place.address in notFound) continue
                 var at = known
                 if (at == null) {
-                    at = fetch(geocodeUrl(place.address))?.let(::parseGeocode)
-                    if (at == null) { notFound += place.address; continue }
-                    remember(isHome, place.address, at.first, at.second)
+                    val first = fetch(geocodeUrl(place.address))
                     delay(1100) // the address service asks for no more than one question a second
+                    // no answer at all (no signal) is not the same as "not known": only the second is remembered
+                    val found = first?.let(::parseGeocode)
+                        ?: fetch(placeSearchUrl(place.address, fix.lat, fix.lon))?.let(::parsePlaceSearch)
+                    if (found == null) { if (first != null) { notFound += place.address; _missing.value = notFound.toSet() }; continue }
+                    remember(isHome, place.address, found)
+                    at = found.lat to found.lon
                 }
                 fetch(routeUrl(fix.lat, fix.lon, at.first, at.second))?.let(::parseRouteSeconds)?.let { found[isHome] = it }
             }

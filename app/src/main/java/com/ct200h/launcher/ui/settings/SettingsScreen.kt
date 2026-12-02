@@ -82,6 +82,7 @@ fun SettingsScreen(
     version: String,
     focusAddress: Boolean?,
     actions: SettingsActions,
+    notOnMap: Set<String> = emptySet(),
 ) {
     var editing by remember(focusAddress) { mutableStateOf(focusAddress) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -110,7 +111,16 @@ fun SettingsScreen(
             if (!settings.driveTimes) Label(
                 "Off by default: it sends the two addresses and the car's rough position to OpenStreetMap's public services.",
                 1.35f, Palette.TextSoft, modifier = Modifier.padding(top = u(0.8f)),
-            )
+            ) else listOf(settings.home to settings.homeFound, settings.work to settings.workFound).forEach { (place, found) ->
+                // which place on the map each time is measured to, so a wrong match can be seen and the address corrected
+                val line = when {
+                    place.address.isBlank() -> null
+                    found != null -> "${place.label} is measured to: $found"
+                    place.address in notOnMap -> "${place.label} was not found on the map. Try the street and number, then the town."
+                    else -> null
+                }
+                if (line != null) Label(line, 1.35f, Palette.TextSoft, modifier = Modifier.padding(top = u(0.8f)))
+            }
         }
 
         Heading("Car")

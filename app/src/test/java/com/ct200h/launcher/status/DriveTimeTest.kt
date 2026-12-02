@@ -8,8 +8,20 @@ class DriveTimeTest {
     @Test fun askingWhereAnAddressIs() = assertEquals(
         "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=Main+Street+5%2C+Town",
         geocodeUrl("Main Street 5, Town"))
-    @Test fun readsWhereAnAddressIs() =
-        assertEquals(48.2084 to 16.3731, parseGeocode("""[{"lat":"48.2084","lon":"16.3731","name":"x"}]"""))
+    @Test fun readsWhereAnAddressIsAndWhatWasMatched() = assertEquals(
+        Found(48.2084, 16.3731, "Main Street 5, Town"),
+        parseGeocode("""[{"lat":"48.2084","lon":"16.3731","display_name":"Main Street 5, Town, District, Country"}]"""))
+
+    @Test fun thePlaceNameSearchLooksNearTheCarFirst() = assertEquals(
+        "https://photon.komoot.io/api/?limit=1&q=City+School&lat=41.3&lon=19.8",
+        placeSearchUrl("City School", 41.3275, 19.8187))
+    @Test fun readsAPlaceFoundByName() = assertEquals(
+        Found(41.33, 19.82, "City School, Tirana"),
+        parsePlaceSearch("""{"features":[{"geometry":{"coordinates":[19.82,41.33]},"properties":{"name":"City School","city":"Tirana"}}]}"""))
+    @Test fun aPlaceWithNoNameIsDescribedByItsStreet() = assertEquals(
+        Found(41.33, 19.82, "Long Road 4, Tirana"),
+        parsePlaceSearch("""{"features":[{"geometry":{"coordinates":[19.82,41.33]},"properties":{"street":"Long Road","housenumber":"4","city":"Tirana"}}]}"""))
+    @Test fun noPlaceByThatNameIsNull() { assertNull(parsePlaceSearch("""{"features":[]}""")); assertNull(parsePlaceSearch("x")) }
     @Test fun anAddressNobodyKnowsIsNull() { assertNull(parseGeocode("[]")); assertNull(parseGeocode("oops")) }
 
     @Test fun askingForARoutePutsLongitudeFirstAndRoundsThePosition() = assertEquals(

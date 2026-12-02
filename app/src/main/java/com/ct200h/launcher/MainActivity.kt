@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
     }
     private val speedLimit by lazy { com.ct200h.launcher.status.SpeedLimitRepository(lifecycleScope) }
     private val driveTimes by lazy {
-        com.ct200h.launcher.status.DriveTimes(lifecycleScope) { isHome, address, lat, lon -> lifecycleScope.launch { prefs.setPlaceAt(isHome, address, lat, lon) } }
+        com.ct200h.launcher.status.DriveTimes(lifecycleScope) { isHome, address, found -> lifecycleScope.launch { prefs.setPlaceAt(isHome, address, found.lat, found.lon, found.label) } }
     }
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
@@ -620,6 +620,7 @@ class MainActivity : ComponentActivity() {
                                     resumes = resumes,
                                     version = BuildConfig.VERSION_NAME,
                                     focusAddress = focusAddress,
+                                    notOnMap = driveTimes.missing.collectAsStateWithLifecycle().value,
                                     actions = settingsActions,
                                 )
                             }

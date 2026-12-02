@@ -196,3 +196,8 @@ so treat it as a guide.
 It is off until you switch it on, because it sends your two addresses (once each) and the car's position
 rounded to about a hundred metres to OpenStreetMap's public address and routing services. It needs the
 hotspot.
+
+Once it is on, settings shows under the switch which place on the map each address was matched to, for
+example "Home is measured to: ...". Check both. A street address ("Rruga Shembull 1, Tirana") is
+matched exactly. A name ("Central Library") is searched for near the car and can land on the wrong
+branch or even the wrong town; if it does, type the street address instead.
