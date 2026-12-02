@@ -171,6 +171,13 @@ class ShellService : AccessibilityService() {
         // an app shown in a window inside the home screen has the rail beside it, so needs no control
         // keyboards and the like appear over a framed app without replacing it
         if (framed != null && adorned && !isApp(pkg)) return
+        // Only the map belongs in a window. Any other app that turns up in one (Android does this to apps
+        // opened from inside the map, and then remembers it) is handed to the home screen to be put right.
+        if (pkg != packageName && pkg != framed && isApp(pkg)) pill?.postDelayed({
+            val at = boundsOf(pkg) ?: return@postDelayed
+            val screen = resources.displayMetrics
+            if (com.ct200h.launcher.launch.windowed(at, screen.widthPixels, screen.heightPixels)) MainActivity.current?.fixWindowed(pkg)
+        }, 700)
         pill?.visibility = if (pkg == packageName || pkg == framed) View.GONE else View.VISIBLE
 
     }
@@ -198,8 +205,11 @@ class ShellService : AccessibilityService() {
      * Where the framed app's window really is on the screen, or null if that cannot be told. Only the
      * list of windows and which app each belongs to is looked at, never what an app is showing.
      */
-    fun framedBounds(): com.ct200h.launcher.launch.Frame? = runCatching {
-        val pkg = framed ?: return null
+    fun framedBounds(): com.ct200h.launcher.launch.Frame? = boundsOf(framed)
+
+    /** Where [pkg]'s window is on the screen, or null if it has none or that cannot be told. */
+    fun boundsOf(pkg: String?): com.ct200h.launcher.launch.Frame? = runCatching {
+        if (pkg == null) return null
         val window = windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName?.toString() == pkg } ?: return null
         val at = android.graphics.Rect().also(window::getBoundsInScreen)
         com.ct200h.launcher.launch.Frame(at.left, at.top, at.right, at.bottom)

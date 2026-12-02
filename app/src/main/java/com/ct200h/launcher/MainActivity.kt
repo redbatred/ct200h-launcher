@@ -225,6 +225,31 @@ class MainActivity : ComponentActivity() {
         syncNav()
     }
 
+    private val fixedAt = mutableMapOf<String, Long>()
+
+    /**
+     * Called when an app other than the map has turned up in a small floating window. Android keeps a
+     * memory of that and opens the app the same way every time; the only way to clear it is to close
+     * the app completely, which the unit's owner may do. It is then opened again, full screen.
+     */
+    fun fixWindowed(pkg: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!isOwner || pkg == packageName || now - (fixedAt[pkg] ?: 0L) < 30_000) return
+        fixedAt[pkg] = now
+        val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
+        val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+        android.util.Log.i("Switch", "$pkg opened in a floating window: opening it afresh, full screen")
+        lifecycleScope.launch {
+            runCatching {
+                dpm.setApplicationHidden(admin, pkg, true)
+                kotlinx.coroutines.delay(400)
+                dpm.setApplicationHidden(admin, pkg, false)
+            }
+            kotlinx.coroutines.delay(700)
+            appLauncher.open(pkg)
+        }
+    }
+
     /** Whether the framed map belongs on screen right now: Home is showing with nothing over it, and the map app exists. */
     private fun wantsMap(): Boolean =
         screen == Screen.HOME && !panelOpen && !wifiOpen && !screenOff && pendingPick == null && introDone && settings.setupDone &&
@@ -737,9 +762,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         pendingPick?.let { slot ->
+                            // for the map's slot only apps that can show a place are offered: whatever is chosen is
+                            // shown in the map's frame, so a mail or music app there would be a mistake
+                            val able = remember(slot, allApps.size) { if (slot == Slot.NAV) appLauncher.navigators() else emptySet() }
                             AppPicker(
                                 title = pickerTitle(slot),
-                                apps = allApps.filter { it.pkg != packageName }.sortedBy { it.label.lowercase() },
+                                apps = allApps.filter { it.pkg != packageName && (able.isEmpty() || it.pkg in able) }.sortedBy { it.label.lowercase() },
                                 iconFor = appsRepo::icon,
                                 onPick = { pkg -> assign(slot, pkg) },
                                 onDismiss = { pendingPick = null; openAfterPick = true },

@@ -23,6 +23,13 @@ internal fun displaced(wanted: Frame, actual: Frame, slack: Int = 3): Boolean =
         kotlin.math.abs(wanted.right - actual.right) > slack || kotlin.math.abs(wanted.bottom - actual.bottom) > slack
 
 /**
+ * Whether an app's window is a small floating one rather than the whole screen. Room given up to
+ * Android's own bars at the top or bottom does not count.
+ */
+internal fun windowed(actual: Frame, screenWidth: Int, screenHeight: Int): Boolean =
+    actual.right - actual.left < screenWidth * 0.95 || actual.bottom - actual.top < screenHeight * 0.8
+
+/**
  * Where the navigation app sits when it is shown inside this home screen: exactly over the
  * map card, so the music and places cards beside it, the rail and the bottom bar all stay.
  * In the same units the screens are laid out in, a hundredth of the width.
@@ -76,6 +83,12 @@ class AppLauncher(private val context: Context) {
         return context.packageManager.queryIntentActivities(main, 0)
             .mapTo(mutableSetOf()) { it.activityInfo.packageName }
     }
+
+    /** The apps that can show a place on a map. Only these make sense as the navigation app. */
+    fun navigators(): Set<String> = runCatching {
+        context.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=x")), 0)
+            .mapTo(mutableSetOf()) { it.activityInfo.packageName }
+    }.getOrDefault(emptySet())
 
     /** Starts a system screen by action. False when this unit does not have it. */
     fun openSystem(action: String): Boolean = start(Intent(action))

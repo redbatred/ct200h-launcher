@@ -164,6 +164,11 @@ While Home is showing, the launcher keeps an eye on the map:
 - Tapping Home or Work sends the route into the map that is already showing, instead of a second window.
 - Switches asked for in quick succession are done in turn, so you always end on the last screen you tapped.
 
+- Only apps that can show a place on a map are offered as the navigation app, because whatever is chosen
+  is shown in the map's frame.
+- If any other app ever opens as a small floating window (Android does this to apps started from inside
+  the map, and then remembers it), it is closed and opened again full screen. This also needs the owner step.
+
 To tell where the map's window is, the "CT200h Home and Back" accessibility service looks at the list of
 windows on screen. It does not read what any app is showing.
 
