@@ -240,3 +240,9 @@ When that line says "Low fuel", touching it shows the fuel stations near you on 
 
 Touch the volume level in the bottom bar to silence the music; touch it again to bring it back at the
 same level. The level turns grey while it is silenced.
+
+## Touch sound
+
+Buttons answer a touch with one short, soft click, as fitted car screens do. It follows the music volume a
+little so it can be heard over it, and never gets loud. To turn it off: settings, Driving, "Click when a
+button is touched". If it is too loud or too quiet on the unit, tell me and it can be retuned.

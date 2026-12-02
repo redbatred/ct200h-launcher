@@ -694,6 +694,10 @@ class MainActivity : ComponentActivity() {
                 applyBrightness()
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.ct200h.launcher.ui.TouchSound.prepare(applicationContext) }
+            androidx.compose.runtime.LaunchedEffect(settings.touchSound, volume) {
+                com.ct200h.launcher.ui.TouchSound.on = settings.touchSound; com.ct200h.launcher.ui.TouchSound.musicShare = volume
+            }
             androidx.compose.runtime.LaunchedEffect(Unit) { watchMap() }
             val drives by driveTimes.times.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(fix, online, settings.driveTimes, settings.home, settings.work, clockMs / 60_000) {
@@ -892,6 +896,7 @@ class MainActivity : ComponentActivity() {
             setNightDim = { on -> lifecycleScope.launch { prefs.setNightDim(on) } },
             setSpeedLimit = { on -> lifecycleScope.launch { prefs.setSpeedLimit(on) } },
             setLouderAtSpeed = { on -> lifecycleScope.launch { prefs.setLouderAtSpeed(on) } },
+            setTouchSound = { on -> lifecycleScope.launch { prefs.setTouchSound(on) } },
             setDriveTimes = { on -> lifecycleScope.launch { prefs.setDriveTimes(on) } },
             setDue = { kind, due -> lifecycleScope.launch { prefs.setDue(kind, due) } },
             openMediaAccess = { openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },

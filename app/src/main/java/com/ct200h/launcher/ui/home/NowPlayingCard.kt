@@ -153,6 +153,7 @@ internal fun Modifier.plainClick(label: String, feedback: Boolean, onClick: () -
     )
     return this
         .graphicsLayer { alpha = 1f - 0.35f * down; scaleX = 1f - 0.03f * down; scaleY = 1f - 0.03f * down }
-        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        // buttons that show a press also answer with a soft click; silent areas (a backdrop, the car) stay silent
+        .clickable(interactionSource = interaction, indication = null, onClick = { if (feedback) com.ct200h.launcher.ui.TouchSound.play(); onClick() })
         .semantics { contentDescription = label }
 }

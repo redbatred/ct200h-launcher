@@ -27,6 +27,7 @@ data class Settings(
     val nightDim: Boolean = true,
     val speedLimit: Boolean = true,
     val louderAtSpeed: Boolean = false,
+    val touchSound: Boolean = true,
     val driveTimes: Boolean = false,
     /** Where the home and work addresses were found on the map, once looked up. */
     val homeAt: Pair<Double, Double>? = null,
@@ -54,6 +55,7 @@ class Prefs(private val context: Context) {
     private val nightDimKey = booleanPreferencesKey("night_dim")
     private val speedLimitKey = booleanPreferencesKey("speed_limit")
     private val louderKey = booleanPreferencesKey("louder_at_speed")
+    private val touchSoundKey = booleanPreferencesKey("touch_sound")
     private val driveTimesKey = booleanPreferencesKey("drive_times")
     private fun dueKey(kind: com.ct200h.launcher.car.Reminder) = stringPreferencesKey("due_" + kind.name.lowercase())
     private fun atKey(isHome: Boolean) = stringPreferencesKey(if (isHome) "home_at" else "work_at")
@@ -85,6 +87,7 @@ class Prefs(private val context: Context) {
                 nightDim = p[nightDimKey] ?: true,
                 speedLimit = p[speedLimitKey] ?: true,
                 louderAtSpeed = p[louderKey] ?: false,
+                touchSound = p[touchSoundKey] ?: true,
                 driveTimes = p[driveTimesKey] ?: false,
                 reminders = com.ct200h.launcher.car.Reminder.entries.mapNotNull { k -> p[dueKey(k)]?.let { com.ct200h.launcher.car.parseDue(it) }?.let { k to it } }.toMap(),
                 homeAt = at(p[atKey(true)], p[homeKey].orEmpty()),
@@ -131,6 +134,7 @@ class Prefs(private val context: Context) {
     suspend fun setPlaceAt(isHome: Boolean, address: String, lat: Double, lon: Double, label: String) {
         context.store.edit { it[atKey(isHome)] = listOf(lat, lon, label.replace(SEP, " "), address).joinToString(SEP) }
     }
+    suspend fun setTouchSound(on: Boolean) { context.store.edit { it[touchSoundKey] = on } }
     suspend fun setLouderAtSpeed(on: Boolean) { context.store.edit { it[louderKey] = on } }
 
     suspend fun setSetupDone() {

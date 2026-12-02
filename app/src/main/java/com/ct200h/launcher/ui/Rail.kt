@@ -81,7 +81,7 @@ private fun RailButton(item: RailItem, active: Boolean, onClick: () -> Unit) {
             .size(u(5.2f))
             .clip(RoundedCornerShape(u(1.5f)))
             .background(back)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = { TouchSound.play(); onClick() })
             .semantics { contentDescription = item.label },
         contentAlignment = Alignment.Center,
     ) {
