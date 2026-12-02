@@ -214,3 +214,15 @@ Once it is on, settings shows under the switch which place on the map each addre
 example "Home is measured to: ...". Check both. A street address ("Rruga Shembull 1, Tirana") is
 matched exactly. A name ("Central Library") is searched for near the car and can land on the wrong
 branch or even the wrong town; if it does, type the street address instead.
+
+## Reminders
+
+In settings, under Reminders, you can set the month your next service, inspection and insurance fall due.
+Type a month and a year, such as "03 2027". From thirty days before, a line appears beside the date
+("Service due in March"); during the month it says "due this month", and after it "overdue". Save an empty
+field to clear one.
+
+Only one line shows beside the date at a time: a problem with the car comes first, then a date that is due
+or overdue, then ice, then a date that is only coming up.
+
+When that line says "Low fuel", touching it shows the fuel stations near you on the map.

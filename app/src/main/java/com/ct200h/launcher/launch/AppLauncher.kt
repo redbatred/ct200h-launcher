@@ -59,6 +59,13 @@ class AppLauncher(private val context: Context) {
         return start(Intent(view).setPackage(navPkg).addFlags(into), frame) || start(view, frame)
     }
 
+    /** Shows places matching [what] near the car in the navigation app. */
+    fun searchNearby(what: String, navPkg: String, frame: Frame? = null): Boolean {
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + java.net.URLEncoder.encode(what, "UTF-8").replace("+", "%20")))
+        val into = if (frame != null && windowsAllowed()) Intent.FLAG_ACTIVITY_CLEAR_TASK else 0
+        return start(Intent(view).setPackage(navPkg).addFlags(into), frame) || start(view, frame)
+    }
+
     /** Whether this unit can show an app in a window over the home screen. */
     fun windowsAllowed(): Boolean =
         context.packageManager.hasSystemFeature("android.software.freeform_window_management") ||

@@ -63,6 +63,7 @@ class SettingsActions(
     val setSpeedLimit: (Boolean) -> Unit = {},
     val setLouderAtSpeed: (Boolean) -> Unit = {},
     val setDriveTimes: (Boolean) -> Unit = {},
+    val setDue: (com.ct200h.launcher.car.Reminder, java.time.YearMonth?) -> Unit = { _, _ -> },
 )
 
 private const val MISSING = "This unit does not offer this setting"
@@ -147,6 +148,23 @@ fun SettingsScreen(
         Divider()
         Row_("Show the speed limit", if (settings.speedLimit) "On" else "Off") { actions.setSpeedLimit(!settings.speedLimit) }
         Row_("Turn the music up at speed", if (settings.louderAtSpeed) "On" else "Off") { actions.setLouderAtSpeed(!settings.louderAtSpeed) }
+        Heading("Reminders")
+        var editingDue by remember { mutableStateOf<com.ct200h.launcher.car.Reminder?>(null) }
+        var dueProblem by remember { mutableStateOf(false) }
+        com.ct200h.launcher.car.Reminder.entries.forEach { kind ->
+            val due = settings.reminders[kind]
+            AddressRow(
+                "${kind.label} due", due?.let { com.ct200h.launcher.car.dueText(it) }.orEmpty(), editingDue == kind,
+                onEdit = { editingDue = kind; dueProblem = false },
+                onSave = { text ->
+                    val typed = com.ct200h.launcher.car.parseDue(text)
+                    // an empty field clears the reminder; anything else has to be a month and a year
+                    if (text.isBlank() || typed != null) { actions.setDue(kind, typed); editingDue = null; dueProblem = false } else dueProblem = true
+                },
+                hint = "Month and year, like 03 2027", empty = "Not set", startWith = due?.let { "%02d %d".format(it.monthValue, it.year) }.orEmpty(),
+            )
+        }
+        if (dueProblem) Label("Type a month and a year, like 03 2027.", 1.35f, Palette.TextSoft, modifier = Modifier.padding(top = u(0.8f)))
         Heading("Hidden apps")
         if (settings.hidden.isEmpty()) {
             Row_("None", "", null)
@@ -209,12 +227,15 @@ private fun Row_(label: String, value: String, onClick: (() -> Unit)?) {
 }
 
 @Composable
-private fun AddressRow(label: String, address: String, editing: Boolean, onEdit: () -> Unit, onSave: (String) -> Unit) {
+private fun AddressRow(
+    label: String, address: String, editing: Boolean, onEdit: () -> Unit, onSave: (String) -> Unit,
+    hint: String = "Street and number, city", empty: String = "Add address", startWith: String = address,
+) {
     if (!editing) {
-        Row_(label, address.ifBlank { "Add address" }, onEdit)
+        Row_(label, address.ifBlank { empty }, onEdit)
         return
     }
-    var text by remember(address) { mutableStateOf(address) }
+    var text by remember(startWith) { mutableStateOf(startWith) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(Modifier.fillMaxWidth().heightIn(min = u(6.5f)), verticalAlignment = Alignment.CenterVertically) {
@@ -226,7 +247,7 @@ private fun AddressRow(label: String, address: String, editing: Boolean, onEdit:
                 .background(Palette.Card)
                 .padding(horizontal = u(1.6f), vertical = u(1.3f)),
         ) {
-            if (text.isEmpty()) Label("Street and number, city", 1.6f, Palette.TextSecondary)
+            if (text.isEmpty()) Label(hint, 1.6f, Palette.TextSecondary)
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },

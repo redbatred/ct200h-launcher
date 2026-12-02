@@ -177,7 +177,8 @@ class MainActivity : ComponentActivity() {
         while (true) {
             kotlinx.coroutines.delay(1000)
             // the map is in front: all is well, and the next trouble starts with quick tries again
-            if (!inFront && !focused) straighten()
+            // where the map's window sits is looked at every few seconds, which is often enough and costs the map nothing
+            if (!inFront && !focused && ++looks % 3 == 0) straighten()
             // Android does not always say when this screen is in front again (it stays silent when the map is
             // closed underneath), but it does hand this screen the focus, which the map otherwise holds
             if (!inFront && !focused) { mapTries = 0; tryAt = 0L; continue }
@@ -189,6 +190,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var askew = 0
+    private var looks = 0
     private var straightenedAt = 0L
 
     /**
@@ -204,7 +206,7 @@ class MainActivity : ComponentActivity() {
         val wanted = com.ct200h.launcher.launch.navFrame(w, h).raised(bar)
         if (!com.ct200h.launcher.launch.displaced(wanted, actual)) { askew = 0; return }
         // seen twice running, so a window caught mid-change is not mistaken for one out of place
-        if (++askew < 2) return
+        if (++askew < 2) { looks = 2; return }
         askew = 0
         val now = android.os.SystemClock.uptimeMillis()
         if (!isOwner || now - straightenedAt < 20_000) return
@@ -638,11 +640,14 @@ class MainActivity : ComponentActivity() {
             // make room for the keyboard only when it is this screen being typed into, not Maps beside it
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).then(if (focused) Modifier.imePadding() else Modifier)) {
                 // the car's own troubles need the plug; ice on the road only needs the temperature outside
-                val notice = com.ct200h.launcher.car.notice(
-                    if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) carState.readings else com.ct200h.launcher.car.CarReadings(),
-                    outsideC = freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs),
+                val notice = com.ct200h.launcher.car.topNotice(
+                    car = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null,
+                    ice = com.ct200h.launcher.car.notice(com.ct200h.launcher.car.CarReadings(), outsideC = freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
+                    due = com.ct200h.launcher.car.dueNotice(settings.reminders, clock.toLocalDate()),
                 )
-                CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title) {
+                // a notice that can be acted on is a button: low fuel shows the fuel stations nearby
+                val noticeAction: (() -> Unit)? = notice?.title?.let { com.ct200h.launcher.car.noticeSearch(it) }?.let { what -> { searchNear(what) } }
+                CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title, com.ct200h.launcher.ui.home.LocalNoticeAction provides noticeAction) {
                     if (settingsLoaded && !settings.setupDone) {
                         SetupFlow(
                             resumes = resumes,
@@ -741,11 +746,21 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    val onNotice by androidx.compose.runtime.rememberUpdatedState(noticeAction)
                     // a strip along the top opens the panel: tap it, or drag down from it
                     if (settingsLoaded && settings.setupDone && !panelOpen) Box(
                         Modifier.fillMaxWidth().padding(start = com.ct200h.launcher.ui.theme.u(8f)).height(com.ct200h.launcher.ui.theme.u(4.5f))
                             .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 6f && !panelOpen) leaving { panelOpen = true } } }
-                            .pointerInput(Unit) { detectTapGestures { leaving { panelOpen = true } } },
+                            .pointerInput(Unit) {
+                                val shift = com.ct200h.launcher.ui.home.NoticeSpot
+                                val left = size.width.let { window.decorView.width - it }.toFloat()
+                                detectTapGestures { at ->
+                                    // a touch on a notice that can be acted on belongs to the notice, not to the panel
+                                    val spot = shift.bounds?.inflate(18f)
+                                    val act = onNotice
+                                    if (act != null && spot != null && spot.contains(androidx.compose.ui.geometry.Offset(at.x + left, at.y))) act() else leaving { panelOpen = true }
+                                }
+                            },
                     )
                     androidx.compose.animation.AnimatedVisibility(
                         panelOpen,
@@ -798,6 +813,7 @@ class MainActivity : ComponentActivity() {
             setSpeedLimit = { on -> lifecycleScope.launch { prefs.setSpeedLimit(on) } },
             setLouderAtSpeed = { on -> lifecycleScope.launch { prefs.setLouderAtSpeed(on) } },
             setDriveTimes = { on -> lifecycleScope.launch { prefs.setDriveTimes(on) } },
+            setDue = { kind, due -> lifecycleScope.launch { prefs.setDue(kind, due) } },
             openMediaAccess = { appLauncher.openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             requestLocation = ::requestLocation,
             openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
@@ -893,6 +909,13 @@ class MainActivity : ComponentActivity() {
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
         if (!appLauncher.navigateTo(place.address, nav, frameFor(nav))) pendingPick = Slot.NAV
         else if (appLauncher.windowsAllowed()) { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME; navFront = true; ShellService.adorn(true) }
+    }
+
+    /** Shows places of one kind near the car on the map, in the frame where the unit allows it. */
+    private fun searchNear(what: String) {
+        val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
+        if (!appLauncher.searchNearby(what, nav, frameFor(nav))) { pendingPick = Slot.NAV; return }
+        if (appLauncher.windowsAllowed()) arriving { windowedNav = nav; ShellService.framed = nav; screen = Screen.HOME }
     }
 
     private val clockReceiver = object : BroadcastReceiver() {

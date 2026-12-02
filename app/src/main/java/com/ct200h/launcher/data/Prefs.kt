@@ -32,6 +32,8 @@ data class Settings(
     val homeAt: Pair<Double, Double>? = null,
     val workAt: Pair<Double, Double>? = null,
     /** What the map calls the places those addresses matched. */
+    /** When the service, inspection and insurance fall due, for those the owner has set. */
+    val reminders: Map<com.ct200h.launcher.car.Reminder, java.time.YearMonth> = emptyMap(),
     val homeFound: String? = null,
     val workFound: String? = null,
 )
@@ -53,6 +55,7 @@ class Prefs(private val context: Context) {
     private val speedLimitKey = booleanPreferencesKey("speed_limit")
     private val louderKey = booleanPreferencesKey("louder_at_speed")
     private val driveTimesKey = booleanPreferencesKey("drive_times")
+    private fun dueKey(kind: com.ct200h.launcher.car.Reminder) = stringPreferencesKey("due_" + kind.name.lowercase())
     private fun atKey(isHome: Boolean) = stringPreferencesKey(if (isHome) "home_at" else "work_at")
 
     /** A stored position counts only for the address it was looked up for. */
@@ -83,6 +86,7 @@ class Prefs(private val context: Context) {
                 speedLimit = p[speedLimitKey] ?: true,
                 louderAtSpeed = p[louderKey] ?: false,
                 driveTimes = p[driveTimesKey] ?: false,
+                reminders = com.ct200h.launcher.car.Reminder.entries.mapNotNull { k -> p[dueKey(k)]?.let { com.ct200h.launcher.car.parseDue(it) }?.let { k to it } }.toMap(),
                 homeAt = at(p[atKey(true)], p[homeKey].orEmpty()),
                 workAt = at(p[atKey(false)], p[workKey].orEmpty()),
                 homeFound = found(p[atKey(true)], p[homeKey].orEmpty()),
@@ -120,6 +124,9 @@ class Prefs(private val context: Context) {
 
     suspend fun setNightDim(on: Boolean) { context.store.edit { it[nightDimKey] = on } }
     suspend fun setSpeedLimit(on: Boolean) { context.store.edit { it[speedLimitKey] = on } }
+    suspend fun setDue(kind: com.ct200h.launcher.car.Reminder, due: java.time.YearMonth?) {
+        context.store.edit { if (due == null) it.remove(dueKey(kind)) else it[dueKey(kind)] = com.ct200h.launcher.car.storeDue(due) }
+    }
     suspend fun setDriveTimes(on: Boolean) { context.store.edit { it[driveTimesKey] = on } }
     suspend fun setPlaceAt(isHome: Boolean, address: String, lat: Double, lon: Double, label: String) {
         context.store.edit { it[atKey(isHome)] = listOf(lat, lon, label.replace(SEP, " "), address).joinToString(SEP) }

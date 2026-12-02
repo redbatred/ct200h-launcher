@@ -15,11 +15,12 @@ class TestDriveActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val fixed = intent.getIntExtra("phase", -1)
+        val intent = intent
         val start = SystemClock.elapsedRealtime()
         CarRepository.demoReadings = {
             val t = (SystemClock.elapsedRealtime() - start) / 1000.0
             val phase = if (fixed >= 0) fixed else ((t / 8).toInt() % 5)
-            val base = CarReadings(coolantC = 88.0, fuelPct = 48.0, batteryPct = 62.0, volts = 14.1)
+            val base = CarReadings(coolantC = 88.0, fuelPct = intent.getIntExtra("fuel", 48).toDouble(), batteryPct = 62.0, volts = 14.1)
             when (phase) {
                 0 -> base.copy(rpm = 0.0, speedKmh = 0.0, litresPerHour = 0.0)
                 1 -> base.copy(rpm = 0.0, speedKmh = 32.0, litresPerHour = 0.0)
