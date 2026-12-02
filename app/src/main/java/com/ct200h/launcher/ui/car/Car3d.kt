@@ -55,6 +55,11 @@ private val WARM_MODES = listOf(Drive.READY, Drive.REGEN, Drive.ENGINE, Drive.EL
  */
 class Car3d(context: Context) {
     private val assets = context.applicationContext.assets
+    private var files: Files? = null
+    private var lastYaw = HOME_YAW
+
+    /** Everything read from storage to build the car. Reading it is slow and needs no graphics, so it can be done on any thread. */
+    class Files(val pieces: Map<String, ByteBuffer>, val paint: Bitmap)
     private val choreographer = Choreographer.getInstance()
     private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
     private val displayHelper = DisplayHelper(context)
@@ -116,7 +121,8 @@ class Car3d(context: Context) {
     private var firstFrame = true
     private var attachedAt = 0L
 
-    fun start() {
+    fun start(ready: Files? = null) {
+        files = ready
         Gltfio.init()
         engine = Engine.create()
         renderer = engine.createRenderer()
@@ -150,6 +156,7 @@ class Car3d(context: Context) {
         val began = System.nanoTime()
         loadCar()
 
+        files = null
         warmUp()
         android.util.Log.i("Car3d", "car ready in ${(System.nanoTime() - began) / 1_000_000} ms")
     }
@@ -273,7 +280,7 @@ class Car3d(context: Context) {
 
         val xray = material("car3d/xray.filamat")
         val glow = material("car3d/glow.filamat")
-        val paint = assets.open("car3d/body.jpg").use { BitmapFactory.decodeStream(it) }
+        val paint = files?.paint ?: assets.open("car3d/body.jpg").use { BitmapFactory.decodeStream(it) }
         val texture = Texture.Builder()
             .width(paint.width).height(paint.height).levels(0xff)
             .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.SRGB8_A8)
@@ -354,9 +361,21 @@ class Car3d(context: Context) {
         return Material.Builder().payload(bytes, bytes.remaining()).build(engine).also { owned += it }
     }
 
-    private fun read(path: String): ByteBuffer {
-        val bytes = assets.open(path).use { it.readBytes() }
-        return ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { rewind() }
+    private fun read(path: String): ByteBuffer = files?.pieces?.get(path) ?: read(assets, path)
+
+    companion object {
+        private val PIECES = listOf("car3d/car.glb", "car3d/xray.filamat", "car3d/glow.filamat", "car3d/floor.filamat")
+
+        private fun read(assets: android.content.res.AssetManager, path: String): ByteBuffer {
+            val bytes = assets.open(path).use { it.readBytes() }
+            return ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { rewind() }
+        }
+
+        /** Reads the model, its shaders and its paint from storage. Safe on a background thread. */
+        fun load(context: Context): Files {
+            val assets = context.applicationContext.assets
+            return Files(PIECES.associateWith { read(assets, it) }, assets.open("car3d/body.jpg").use { BitmapFactory.decodeStream(it) })
+        }
     }
 
     private val frame = object : Choreographer.FrameCallback {
@@ -367,8 +386,11 @@ class Car3d(context: Context) {
             lastFrame = nanos
             update(dt)
             val chain = swapChain ?: return
-            // at the lowest quality the car is drawn on every other refresh
-            if (quality == Quality.HALF && tick++ % 2 == 1) return
+            // at the lowest quality, and whenever the car is only drifting, every other refresh is drawn
+            val turning = kotlin.math.abs(yaw - lastYaw) > 0.01f
+            lastYaw = yaw
+            val resting = atRest(sinceChange, wheelRate, flowing.values.any { it > 0.02f }, turning, arriving = arrive < 1f || intro < 0.99f)
+            if ((quality == Quality.HALF || resting) && tick++ % 2 == 1) return
             // a plain count of frames drawn and frames the chip was too busy to take, every few seconds
             statFrames++
             if (statSince == 0L) statSince = nanos

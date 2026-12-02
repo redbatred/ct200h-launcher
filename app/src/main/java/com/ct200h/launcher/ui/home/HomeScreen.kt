@@ -51,6 +51,8 @@ fun HomeScreen(
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onGo: (Place) -> Unit,
+    homeTime: String? = null,
+    workTime: String? = null,
     externalMap: Boolean = false,
 ) {
     val opacity = remember { Animatable(if (fadedInOnce) 1f else 0f) }
@@ -84,7 +86,7 @@ fun HomeScreen(
                     now, art, musicLabel, onPlayPause, onNext, onPrev, onOpenMusic,
                     Modifier.weight(1.3f).fillMaxWidth(),
                 )
-                PlacesCard(home, work, onGo, Modifier.weight(1f).fillMaxWidth())
+                PlacesCard(home, work, onGo, Modifier.weight(1f).fillMaxWidth(), homeTime, workTime)
             }
         }
     }

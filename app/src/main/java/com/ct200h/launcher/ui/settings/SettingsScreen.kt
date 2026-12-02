@@ -62,6 +62,7 @@ class SettingsActions(
     val setNightDim: (Boolean) -> Unit = {},
     val setSpeedLimit: (Boolean) -> Unit = {},
     val setLouderAtSpeed: (Boolean) -> Unit = {},
+    val setDriveTimes: (Boolean) -> Unit = {},
 )
 
 private const val MISSING = "This unit does not offer this setting"
@@ -105,6 +106,11 @@ fun SettingsScreen(
             AddressRow("Work address", settings.work.address, editing == false,
                 onEdit = { editing = false },
                 onSave = { actions.savePlace(false, it); editing = null })
+            Row_("Show drive times to Home and Work", if (settings.driveTimes) "On" else "Off") { actions.setDriveTimes(!settings.driveTimes) }
+            if (!settings.driveTimes) Label(
+                "Off by default: it sends the two addresses and the car's rough position to OpenStreetMap's public services.",
+                1.35f, Palette.TextSoft, modifier = Modifier.padding(top = u(0.8f)),
+            )
         }
 
         Heading("Car")

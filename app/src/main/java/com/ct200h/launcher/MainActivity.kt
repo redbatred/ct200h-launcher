@@ -109,6 +109,9 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val speedLimit by lazy { com.ct200h.launcher.status.SpeedLimitRepository(lifecycleScope) }
+    private val driveTimes by lazy {
+        com.ct200h.launcher.status.DriveTimes(lifecycleScope) { isHome, address, lat, lon -> lifecycleScope.launch { prefs.setPlaceAt(isHome, address, lat, lon) } }
+    }
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
     private var panelOpen by mutableStateOf(false)
@@ -520,6 +523,10 @@ class MainActivity : ComponentActivity() {
                 applyBrightness()
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            val drives by driveTimes.times.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(fix, online, settings.driveTimes, settings.home, settings.work, clockMs / 60_000) {
+                driveTimes.update(settings.driveTimes, fix, online, settings.home, settings.homeAt, settings.work, settings.workAt)
+            }
             val roadSpeed = carState.readings.speedKmh ?: fix?.speedKmh
             androidx.compose.runtime.LaunchedEffect(roadSpeed?.let { (it / 5).toInt() }, settings.louderAtSpeed) { followSpeed(roadSpeed) }
             // after any change of screen, or any touch that brought this screen forward, settle the map
@@ -580,6 +587,8 @@ class MainActivity : ComponentActivity() {
                                     onNext = keepNav(nowPlaying::next),
                                     onPrev = nowPlaying::previous,
                                     onGo = ::navigate,
+                                    homeTime = com.ct200h.launcher.status.driveTimeText(drives[true]),
+                                    workTime = com.ct200h.launcher.status.driveTimeText(drives[false]),
                                     externalMap = appLauncher.windowsAllowed() && (settings.slots[Slot.NAV] ?: GOOGLE_MAPS) in installed(),
                                 )
                         AnimatedVisibility(
@@ -689,6 +698,7 @@ class MainActivity : ComponentActivity() {
             setNightDim = { on -> lifecycleScope.launch { prefs.setNightDim(on) } },
             setSpeedLimit = { on -> lifecycleScope.launch { prefs.setSpeedLimit(on) } },
             setLouderAtSpeed = { on -> lifecycleScope.launch { prefs.setLouderAtSpeed(on) } },
+            setDriveTimes = { on -> lifecycleScope.launch { prefs.setDriveTimes(on) } },
             openMediaAccess = { appLauncher.openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             requestLocation = ::requestLocation,
             openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
@@ -836,8 +846,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // another app has the whole screen now; if this process ends, it must not push in front of it
-        LauncherApp.showing(this, false)
+        // another app has the whole screen now; if this process ends, it must not push in front of it.
+        // An older copy of this screen being put away must not say so on behalf of the one now showing.
+        if (current === this) LauncherApp.showing(this, false)
         try { unregisterReceiver(clockReceiver) } catch (e: IllegalArgumentException) { }
         nowPlaying.pause()
         appsRepo.stop()

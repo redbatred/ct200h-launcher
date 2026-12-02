@@ -186,3 +186,13 @@ back.
 
 The 3D car also looks after itself: if the unit's graphics chip cannot keep it smooth, it is drawn a
 little softer rather than left to stutter. Nothing needs setting.
+
+## Drive times to Home and Work (optional)
+
+In settings, under Places, "Show drive times to Home and Work" puts the time each drive would take from
+where the car is on the Home screen's places card, such as "18 min". It is worked out without traffic,
+so treat it as a guide.
+
+It is off until you switch it on, because it sends your two addresses (once each) and the car's position
+rounded to about a hundred metres to OpenStreetMap's public address and routing services. It needs the
+hotspot.

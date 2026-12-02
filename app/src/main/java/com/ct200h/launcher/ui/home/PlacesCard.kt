@@ -32,7 +32,7 @@ fun placeSubtitle(address: String): String {
 }
 
 @Composable
-fun PlacesCard(home: Place, work: Place, onGo: (Place) -> Unit, modifier: Modifier = Modifier) {
+fun PlacesCard(home: Place, work: Place, onGo: (Place) -> Unit, modifier: Modifier = Modifier, homeTime: String? = null, workTime: String? = null) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(u(2f)))
@@ -40,17 +40,17 @@ fun PlacesCard(home: Place, work: Place, onGo: (Place) -> Unit, modifier: Modifi
             .padding(horizontal = u(2f)),
         verticalArrangement = Arrangement.Center,
     ) {
-        PlaceRow(AppIcons.Home, home, Modifier.weight(1f)) { onGo(home) }
+        PlaceRow(AppIcons.Home, home, homeTime, Modifier.weight(1f)) { onGo(home) }
         Box(
             Modifier.fillMaxWidth().height(with(LocalDensity.current) { 1.toDp() })
                 .background(Palette.Divider)
         )
-        PlaceRow(AppIcons.Work, work, Modifier.weight(1f)) { onGo(work) }
+        PlaceRow(AppIcons.Work, work, workTime, Modifier.weight(1f)) { onGo(work) }
     }
 }
 
 @Composable
-private fun PlaceRow(icon: ImageVector, place: Place, modifier: Modifier, onClick: () -> Unit) {
+private fun PlaceRow(icon: ImageVector, place: Place, time: String?, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier = modifier.fillMaxWidth().plainClick("Navigate to ${place.label}", onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -60,9 +60,11 @@ private fun PlaceRow(icon: ImageVector, place: Place, modifier: Modifier, onClic
             icon, contentDescription = null, modifier = Modifier.size(u(2.4f)),
             colorFilter = ColorFilter.tint(Palette.TextSoft),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(u(0.2f))) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u(0.2f))) {
             Label(place.label, 1.7f, Palette.TextPrimary, FontWeight.Medium)
-            Label(placeSubtitle(place.address), 1.4f, Palette.TextSecondary)
+            Label(placeSubtitle(place.address), 1.4f, Palette.TextSecondary, maxLines = 1)
         }
+        // how long the drive would take from here, when the owner has switched that on
+        if (time != null) Label(time, 1.6f, Palette.TextSecondary, FontWeight.Medium)
     }
 }

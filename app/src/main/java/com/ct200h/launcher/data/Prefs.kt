@@ -27,6 +27,10 @@ data class Settings(
     val nightDim: Boolean = true,
     val speedLimit: Boolean = true,
     val louderAtSpeed: Boolean = false,
+    val driveTimes: Boolean = false,
+    /** Where the home and work addresses were found on the map, once looked up. */
+    val homeAt: Pair<Double, Double>? = null,
+    val workAt: Pair<Double, Double>? = null,
 )
 
 private val Context.store by preferencesDataStore("launcher")
@@ -44,6 +48,15 @@ class Prefs(private val context: Context) {
     private val nightDimKey = booleanPreferencesKey("night_dim")
     private val speedLimitKey = booleanPreferencesKey("speed_limit")
     private val louderKey = booleanPreferencesKey("louder_at_speed")
+    private val driveTimesKey = booleanPreferencesKey("drive_times")
+    private fun atKey(isHome: Boolean) = stringPreferencesKey(if (isHome) "home_at" else "work_at")
+
+    /** A stored position counts only for the address it was looked up for. */
+    private fun at(stored: String?, address: String): Pair<Double, Double>? {
+        val parts = stored?.split("|", limit = 3) ?: return null
+        if (parts.size != 3 || parts[2] != address) return null
+        return (parts[0].toDoubleOrNull() ?: return null) to (parts[1].toDoubleOrNull() ?: return null)
+    }
 
     val settings: Flow<Settings> = context.store.data
         .catch { emit(emptyPreferences()) }
@@ -63,6 +76,9 @@ class Prefs(private val context: Context) {
                 nightDim = p[nightDimKey] ?: true,
                 speedLimit = p[speedLimitKey] ?: true,
                 louderAtSpeed = p[louderKey] ?: false,
+                driveTimes = p[driveTimesKey] ?: false,
+                homeAt = at(p[atKey(true)], p[homeKey].orEmpty()),
+                workAt = at(p[atKey(false)], p[workKey].orEmpty()),
             )
         }
 
@@ -96,6 +112,8 @@ class Prefs(private val context: Context) {
 
     suspend fun setNightDim(on: Boolean) { context.store.edit { it[nightDimKey] = on } }
     suspend fun setSpeedLimit(on: Boolean) { context.store.edit { it[speedLimitKey] = on } }
+    suspend fun setDriveTimes(on: Boolean) { context.store.edit { it[driveTimesKey] = on } }
+    suspend fun setPlaceAt(isHome: Boolean, address: String, lat: Double, lon: Double) { context.store.edit { it[atKey(isHome)] = "$lat|$lon|$address" } }
     suspend fun setLouderAtSpeed(on: Boolean) { context.store.edit { it[louderKey] = on } }
 
     suspend fun setSetupDone() {
