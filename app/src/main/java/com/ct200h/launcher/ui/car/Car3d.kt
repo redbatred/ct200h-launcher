@@ -105,6 +105,9 @@ class Car3d(context: Context) {
     private var sinceChange = 10f
     private var running = false
     private var attached = false
+    private var quality = Quality.FULL
+    private var judging = false
+    private var tick = 0
     private var statFrames = 0
     private var statDrawn = 0
     private var statSince = 0L
@@ -195,6 +198,8 @@ class Car3d(context: Context) {
         shownOn = surface
         endWarmUp()
         intro = 0f; arrive = 0f; firstFrame = true; attachedAt = System.nanoTime()
+        // the first stretch after arriving includes setting up, so it is not judged
+        statFrames = 0; statDrawn = 0; statSince = 0L; judging = false
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
             override fun onNativeWindowChanged(window: Surface) {
                 swapChain?.let { engine.destroySwapChain(it) }
@@ -362,12 +367,17 @@ class Car3d(context: Context) {
             lastFrame = nanos
             update(dt)
             val chain = swapChain ?: return
+            // at the lowest quality the car is drawn on every other refresh
+            if (quality == Quality.HALF && tick++ % 2 == 1) return
             // a plain count of frames drawn and frames the chip was too busy to take, every few seconds
             statFrames++
             if (statSince == 0L) statSince = nanos
             if (nanos - statSince > 4_000_000_000L) {
                 val seconds = (nanos - statSince) / 1e9f
-                android.util.Log.i("Car3d", "fps %.1f drawn, %.1f asked, %d skipped".format(statDrawn / seconds, statFrames / seconds, statFrames - statDrawn))
+                android.util.Log.i("Car3d", "fps %.1f drawn, %.1f asked, %d skipped, quality %s".format(statDrawn / seconds, statFrames / seconds, statFrames - statDrawn, quality))
+                // a chip that keeps refusing frames gets an easier picture rather than a stuttering one
+                if (judging) use(nextQuality(quality, statDrawn, statFrames))
+                judging = true
                 statFrames = 0; statDrawn = 0; statSince = nanos
             }
             if (uiHelper.isReadyToRender && renderer.beginFrame(chain, nanos)) {
@@ -380,6 +390,16 @@ class Car3d(context: Context) {
                 }
             }
         }
+    }
+
+    private fun use(next: Quality) {
+        if (next == quality) return
+        quality = next
+        android.util.Log.i("Car3d", "quality lowered to $next")
+        // smoothing edges after the fact costs far less than drawing every edge four times over
+        view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = false }
+        view.antiAliasing = View.AntiAliasing.FXAA
+        view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply { minScale = 0.65f }
     }
 
     /** Eases every part towards the look its mode asks for, and advances the running light. */

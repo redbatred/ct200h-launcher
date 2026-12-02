@@ -30,6 +30,8 @@ import com.ct200h.launcher.ui.theme.Label
 import com.ct200h.launcher.ui.theme.Palette
 import com.ct200h.launcher.ui.theme.u
 
+private const val PER_ROW = 4
+
 /** One shortcut in the panel. */
 class Shortcut(val name: String, val keepOpen: Boolean = false, val onOpen: () -> Unit)
 
@@ -75,13 +77,19 @@ fun QuickPanel(
             }
             Slider("Brightness", brightness, onBrightness)
             Slider("Volume", volume, onVolume)
-            Row(horizontalArrangement = Arrangement.spacedBy(u(1.2f))) {
-                shortcuts.forEach { s ->
-                    Box(
-                        Modifier.weight(1f).height(u(6.4f)).clip(RoundedCornerShape(u(1.4f))).background(Palette.RailActive)
-                            .plainClick(s.name) { s.onOpen(); if (!s.keepOpen) onClose() },
-                        contentAlignment = Alignment.Center,
-                    ) { Label(s.name, 1.5f, Palette.TextPrimary, FontWeight.Medium, maxLines = 1) }
+            // four to a row, every button the same width, so each keeps its place
+            Column(verticalArrangement = Arrangement.spacedBy(u(1.2f))) {
+                shortcuts.chunked(PER_ROW).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(u(1.2f))) {
+                        row.forEach { s ->
+                            Box(
+                                Modifier.weight(1f).height(u(5.6f)).clip(RoundedCornerShape(u(1.4f))).background(Palette.RailActive)
+                                    .plainClick(s.name) { s.onOpen(); if (!s.keepOpen) onClose() },
+                                contentAlignment = Alignment.Center,
+                            ) { Label(s.name, 1.5f, Palette.TextPrimary, FontWeight.Medium, maxLines = 1) }
+                        }
+                        repeat(PER_ROW - row.size) { Box(Modifier.weight(1f)) }
+                    }
                 }
             }
         }

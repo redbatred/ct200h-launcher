@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,6 +40,10 @@ import com.ct200h.launcher.car.consumptionText
 import com.ct200h.launcher.car.distanceText
 import com.ct200h.launcher.car.durationText
 import com.ct200h.launcher.car.percentText
+import com.ct200h.launcher.car.rangeKm
+import com.ct200h.launcher.car.rangeText
+import com.ct200h.launcher.car.usualL100
+import com.ct200h.launcher.car.voltsText
 import com.ct200h.launcher.car.tempText
 import com.ct200h.launcher.ui.home.TopLine
 import com.ct200h.launcher.ui.home.plainClick
@@ -110,6 +115,17 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, trips:
                 ) {
                     Meter("Hybrid battery", state.readings.batteryPct, Palette.Accent)
                     Meter("Fuel", state.readings.fuelPct, Palette.TextPrimary)
+                    // how far the fuel should go and the 12 V battery, once the car reports them
+                    val range = rangeText(rangeKm(state.readings.fuelPct, usualL100(trips, state.trip.averageL100())))
+                    val volts = state.readings.volts
+                    if (range != null || volts != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label(range ?: "", 1.5f, Palette.TextSecondary, modifier = Modifier.weight(1f))
+                        if (volts != null) {
+                            Label("12 V battery", 1.5f, Palette.TextSecondary)
+                            Spacer(Modifier.width(u(1f)))
+                            Label(voltsText(volts), 1.5f, Palette.TextPrimary, FontWeight.Medium)
+                        }
+                    }
                 }
                 Column(
                     Modifier.weight(1.15f).fillMaxWidth()
@@ -133,6 +149,7 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, trips:
                         Figure(consumptionText(state.trip.averageL100()), "Average", Modifier.weight(1f))
                         Figure(tempText(state.readings.coolantC), "Engine", Modifier.weight(1f))
                     }
+                }
                 if (trips.isNotEmpty()) Column(
                     Modifier.weight(0.8f).fillMaxWidth()
                         .clip(RoundedCornerShape(u(2f))).background(Palette.Card)
@@ -146,7 +163,6 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, trips:
                             Label(past.l100?.let { "%.1f l/100".format(java.util.Locale.US, it) } ?: "", 1.4f, Palette.TextSecondary)
                         }
                     }
-                }
                 }
             }
         }

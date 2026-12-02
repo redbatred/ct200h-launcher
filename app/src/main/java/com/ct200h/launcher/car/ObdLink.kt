@@ -100,6 +100,7 @@ class ObdLink(private val context: Context) {
                     coolantC = read(Pid.COOLANT) ?: latest.coolantC,
                     fuelPct = read(Pid.FUEL_LEVEL) ?: latest.fuelPct,
                     batteryPct = read(Pid.HYBRID_SOC) ?: latest.batteryPct,
+                    volts = parseVolts(ask(socket, "ATRV", 2_000)) ?: latest.volts,
                 )
             }
             round++

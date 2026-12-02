@@ -112,6 +112,10 @@ class MainActivity : ComponentActivity() {
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
     private var panelOpen by mutableStateOf(false)
+    /** The screen is resting: black with the time, until it is touched. */
+    private var screenOff by mutableStateOf(false)
+    /** The brightness day and night ask for; -1 leaves it to the unit. */
+    private var autoLevel = -1f
     private var focused by mutableStateOf(true)
     /** The rail button just tapped that opens something outside this screen; lit until that has opened. */
     private var railLit by mutableStateOf<RailItem?>(null)
@@ -142,7 +146,7 @@ class MainActivity : ComponentActivity() {
     private fun syncNav() {
         if (!appLauncher.windowsAllowed()) return
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
-        val want = screen == Screen.HOME && !panelOpen && !wifiOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
+        val want = screen == Screen.HOME && !panelOpen && !wifiOpen && !screenOff && pendingPick == null && introDone && settings.setupDone && nav in installed()
         // corners and touch panes are on for exactly as long as the map belongs on screen
         ShellService.framed = nav
         ShellService.adorn(want)
@@ -156,7 +160,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun closePanel() { if (screen == Screen.HOME && !wifiOpen) arriving { panelOpen = false } else panelOpen = false }
+    private fun closePanel() { if (screen == Screen.HOME && !wifiOpen && !screenOff) arriving { panelOpen = false } else panelOpen = false }
+
+    /** Sets the backlight: as low as it goes while the screen rests, else what was set by hand, else day or night. */
+    private fun applyBrightness() {
+        val level = if (screenOff) 0.01f else handBrightness ?: autoLevel
+        if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
+    }
+
+    private fun restScreen() { screenOff = true; applyBrightness() }
+
+    private fun wakeScreen() {
+        if (!screenOff) return
+        val wake = { screenOff = false; applyBrightness() }
+        // on Home the black screen is held until the map is back in front, so it returns in one step
+        if (screen == Screen.HOME && !panelOpen) arriving(wake) else wake()
+    }
 
     private var stripPending = false
     private var stripAgain = false
@@ -454,6 +473,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = this
+        // brought back after the process ended mid-drive: the launch animation belongs to starting the car only
+        if (intent.getBooleanExtra(LauncherApp.REVIVED, false)) { introPlayed = true; introDone = true }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // lay this screen out over the whole display whatever Android's bars are doing, so nothing
         // shifts when another app (Maps in its frame) has the focus and the bars come back
@@ -484,21 +505,25 @@ class MainActivity : ComponentActivity() {
             // dim the screen after dusk, by the sun's position where the car is
             androidx.compose.runtime.LaunchedEffect(fix?.let { (it.lat * 10).toInt() to (it.lon * 10).toInt() }, clockMs / 600_000, settings.nightDim) {
                 val at = fix ?: return@LaunchedEffect
-                val level = handBrightness ?: com.ct200h.launcher.status.brightnessFor(settings.nightDim && com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
-                if (window.attributes.screenBrightness != level) window.attributes = window.attributes.apply { screenBrightness = level }
+                autoLevel = com.ct200h.launcher.status.brightnessFor(settings.nightDim && com.ct200h.launcher.status.isNight(System.currentTimeMillis(), at.lat, at.lon))
+                applyBrightness()
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             // after any change of screen, or any touch that brought this screen forward, settle the map
-            androidx.compose.runtime.LaunchedEffect(screen, panelOpen, wifiOpen, pendingPick, introDone, settingsLoaded, resumes) {
+            androidx.compose.runtime.LaunchedEffect(screen, panelOpen, wifiOpen, screenOff, pendingPick, introDone, settingsLoaded, resumes) {
                 syncNav()
             }
             // get the icons ready as soon as the list of apps is known
             androidx.compose.runtime.LaunchedEffect(allApps.size) { com.ct200h.launcher.ui.warmIcons(allApps.map { it.pkg }, appsRepo::icon) }
             // Back takes the same smooth path as the buttons do, so the map arrives in one step
-            BackHandler { if (panelOpen) closePanel() else if (screen == Screen.HOME) mapExpanded = false else arriving { screen = Screen.HOME } }
+            BackHandler { if (screenOff) wakeScreen() else if (panelOpen) closePanel() else if (screen == Screen.HOME) mapExpanded = false else arriving { screen = Screen.HOME } }
             // make room for the keyboard only when it is this screen being typed into, not Maps beside it
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).then(if (focused) Modifier.imePadding() else Modifier)) {
-                val notice = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null
+                // the car's own troubles need the plug; ice on the road only needs the temperature outside
+                val notice = com.ct200h.launcher.car.notice(
+                    if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) carState.readings else com.ct200h.launcher.car.CarReadings(),
+                    outsideC = freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs),
+                )
                 CompositionLocalProvider(LocalU provides maxWidth / 100, com.ct200h.launcher.ui.home.LocalNotice provides notice?.title) {
                     if (settingsLoaded && !settings.setupDone) {
                         SetupFlow(
@@ -608,7 +633,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         com.ct200h.launcher.ui.QuickPanel(
                             brightness = handBrightness ?: 1f,
-                            onBrightness = { v -> handBrightness = v.coerceAtLeast(0.05f); window.attributes = window.attributes.apply { screenBrightness = v.coerceAtLeast(0.05f) } },
+                            onBrightness = { v -> handBrightness = v.coerceAtLeast(0.05f); applyBrightness() },
                             volume = volume, onVolume = ::volumeTo,
                             shortcuts = listOf(
                                 com.ct200h.launcher.ui.Shortcut(if (wifiOn) "Wi-Fi on" else "Wi-Fi off", keepOpen = isOwner) { toggleWifi() },
@@ -617,9 +642,10 @@ class MainActivity : ComponentActivity() {
                                     // in owner mode the launcher lists and joins networks itself; otherwise Android's screen does
                                     if (isOwner) { wifiMessage = null; wifiOpen = true } else appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
                                 },
+                                com.ct200h.launcher.ui.Shortcut("Screen off") { restScreen() },
                                 com.ct200h.launcher.ui.Shortcut("Sound") { appLauncher.openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
-                                com.ct200h.launcher.ui.Shortcut("Auto dim") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
+                                com.ct200h.launcher.ui.Shortcut("Auto dim") { handBrightness = null; applyBrightness() },
                             ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
                             onClose = ::closePanel,
                             recent = recentApps.map { pkg -> com.ct200h.launcher.ui.Shortcut(appsRepo.label(pkg) ?: pkg) { openApp(pkg) } },
@@ -630,6 +656,7 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                    if (screenOff) com.ct200h.launcher.ui.ScreenOff(formatTime(clock.toLocalTime()), ::wakeScreen)
                     if (!introDone) Intro(onDone = { introDone = true; introPlayed = true })
                     // build the 3D car once the home screen has settled, so the Car screen opens at once
                     androidx.compose.runtime.LaunchedEffect(introDone) {
@@ -751,6 +778,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        LauncherApp.showing(this, true)
         registerReceiver(clockReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -794,6 +822,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // another app has the whole screen now; if this process ends, it must not push in front of it
+        LauncherApp.showing(this, false)
         try { unregisterReceiver(clockReceiver) } catch (e: IllegalArgumentException) { }
         nowPlaying.pause()
         appsRepo.stop()
@@ -812,6 +842,7 @@ class MainActivity : ComponentActivity() {
         // lets the launch animation be shown again on request, for demonstrating it
         if (intent.getBooleanExtra("replay_intro", false)) { screen = Screen.HOME; introDone = false }
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (screenOff) { screenOff = false; applyBrightness() }
             if (screen == Screen.HOME) mapExpanded = false
             screen = Screen.HOME
             pendingPick = null

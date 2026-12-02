@@ -19,4 +19,16 @@ class NoticesTest {
         assertEquals("Engine running hot", notice(fine.copy(coolantC = 110.0, fuelPct = 5.0))!!.title)
         assertEquals("Low fuel", notice(fine.copy(fuelPct = 5.0, batteryPct = 10.0, coolantC = 20.0))!!.title)
     }
+
+    @Test fun nearFreezingOutsideWarnsOfIce() {
+        val said = notice(fine, outsideC = 2.4)!!
+        assertEquals("Ice possible", said.title)
+        assertEquals("It is 2° outside.", said.detail)
+    }
+    @Test fun iceIsWarnedOfEvenWithoutThePlug() = assertEquals("Ice possible", notice(CarReadings(), outsideC = -5.0)!!.title)
+    @Test fun mildWeatherSaysNothing() { assertNull(notice(fine, outsideC = 3.6)); assertNull(notice(fine, outsideC = null)) }
+    @Test fun anythingWrongWithTheCarComesBeforeIce() = assertEquals("Low fuel", notice(fine.copy(fuelPct = 5.0), outsideC = -2.0)!!.title)
+    @Test fun aWeakTwelveVoltBatterySpeaksUp() = assertEquals("12 V battery low", notice(fine.copy(volts = 11.5))!!.title)
+    @Test fun aHealthyTwelveVoltBatterySaysNothing() = assertNull(notice(fine.copy(volts = 14.1)))
+    @Test fun theTwelveVoltBatteryComesBeforeFuel() = assertEquals("12 V battery low", notice(fine.copy(volts = 11.2, fuelPct = 5.0))!!.title)
 }

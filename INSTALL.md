@@ -47,6 +47,10 @@ adb shell cmd notification allow_listener com.ct200h.launcher/com.ct200h.launche
 
 Whatever your car does not report shows as "--". The energy flow is worked out from engine speed and road speed, so it is an estimate.
 
+With the plug connected the Car screen also shows how far the fuel should take you, worked out from the tank level and what your own earlier trips used, and the 12 V battery's voltage. With the car switched on that should read about 13.5 to 14.5 V. If it drops below 11.8 V the screen says "12 V battery low": have it checked, since a weak one is the usual reason a CT200h will not start.
+
+When it is 3 degrees or colder outside, "Ice possible" shows beside the date on every screen. That needs only the hotspot, not the plug.
+
 ## What needs internet
 
 The map and the outside temperature need the hotspot. Without it the screen still works: the clock, music controls, apps and one tap navigation buttons stay available, and the map area says "Map needs internet".
@@ -54,6 +58,8 @@ The map and the outside temperature need the hotspot. Without it the screen stil
 ## Updating
 
 Install a newer APK the same way. Your settings are kept.
+
+If the home screen ever ends by itself while it is showing (a fault, or the unit running short of memory), it opens again within about a second, without the launch animation. It never pushes in front of another app you have open.
 
 ## Keep this safe
 
@@ -165,3 +171,12 @@ It takes under a minute and changes nothing else on the unit.
 With the owner step above done, "Networks" in the pull-down panel opens the launcher's own list. A saved
 or open network joins on a touch; one that needs a password asks for it under its name. Without the
 owner step the same button opens Android's Wi-Fi screen instead.
+
+## Screen off
+
+"Screen off" in the pull-down panel turns the screen black with only the time, dimmed, and lowers the
+backlight as far as the unit allows. Music and navigation carry on. Touch the screen anywhere to bring it
+back.
+
+The 3D car also looks after itself: if the unit's graphics chip cannot keep it smooth, it is drawn a
+little softer rather than left to stutter. Nothing needs setting.

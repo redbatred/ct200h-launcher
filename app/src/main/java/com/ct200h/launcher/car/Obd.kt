@@ -40,3 +40,9 @@ private fun decode(pid: Pid, v: List<Int>): Double = when (pid) {
     Pid.MAF -> (v[0] * 256 + v[1]) / 100.0
     Pid.FUEL_RATE -> (v[0] * 256 + v[1]) / 20.0
 }
+
+private val VOLTS = Regex("""(\d{1,2}\.\d)V""")
+
+/** The 12 V battery voltage from the plug's answer to "ATRV", or null if it is not a believable reading. */
+fun parseVolts(raw: String): Double? =
+    VOLTS.find(raw.uppercase().filterNot { it == ' ' })?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 6.0..18.0 }

@@ -23,4 +23,10 @@ class ObdTest {
     @Test fun answerForAnotherPidIsNull() = assertNull(parseObd(Pid.RPM, "41 0D 3C"))
     @Test fun truncatedAnswerIsNull() = assertNull(parseObd(Pid.RPM, "41 0C 1A"))
     @Test fun garbageIsNull() = assertNull(parseObd(Pid.SPEED, "41 0D ZZ"))
+
+    @Test fun plugVoltage() = assertEquals(12.6, parseVolts("12.6V\r\r>")!!, 0.001)
+    @Test fun plugVoltageAfterItsEcho() = assertEquals(14.1, parseVolts("ATRV\r14.1V\r>")!!, 0.001)
+    @Test fun plugVoltageThatMakesNoSenseIsNull() {
+        assertNull(parseVolts("?\r>")); assertNull(parseVolts("")); assertNull(parseVolts("0.0V")); assertNull(parseVolts("99.9V"))
+    }
 }

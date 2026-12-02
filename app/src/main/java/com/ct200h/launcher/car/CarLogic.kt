@@ -11,6 +11,8 @@ data class CarReadings(
     val fuelPct: Double? = null,
     val batteryPct: Double? = null,
     val litresPerHour: Double? = null,
+    /** The 12 V battery, as the plug measures it at its own socket. */
+    val volts: Double? = null,
 )
 
 /** Where the power is going right now. */
@@ -91,3 +93,5 @@ fun consumptionText(l100: Double?): String =
     if (l100 == null) NONE else String.format(Locale.US, "%.1f L/100 km", l100)
 
 fun tempText(celsius: Double?): String = if (celsius == null) NONE else "${celsius.roundToInt()}°"
+
+fun voltsText(volts: Double?): String = if (volts == null) NONE else String.format(Locale.US, "%.1f V", volts)

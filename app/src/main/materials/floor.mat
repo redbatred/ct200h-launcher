@@ -34,6 +34,10 @@ fragment {
         float lane = smoothstep(1.30, 1.335, side) * smoothstep(1.40, 1.365, side);
         float reach = exp(-p.x * p.x * 0.20);
         float light = materialParams.glow * pool * 0.085 + materialParams.lines * dash * lane * reach * 0.30;
+        // the light dies away before the edge of the picture, so it never ends in a straight cut
+        vec2 at = getNormalizedViewportCoord().xy;
+        vec2 near = smoothstep(vec2(0.0), vec2(0.10), min(at, 1.0 - at));
+        light *= near.x * near.y;
         material.baseColor = vec4(materialParams.tint * light, 0.0);
     }
 }
