@@ -16,4 +16,11 @@ class FrameTest {
         assertEquals(88, small.left); assertEquals(516, small.bottom)
     }
     @Test fun theFrameIsAlwaysARealArea() = assertTrue(navFrame(100, 60).let { it.right > it.left && it.bottom > it.top })
+
+    // Android 14 draws its own window buttons along the top of a windowed app. The window is made
+    // taller by that much, so the buttons sit above the frame the driver sees.
+    @Test fun android14sButtonBarIs42DensityPixelsTall() = assertEquals(63, buttonBar(sdk = 34, density = 1.5f))
+    @Test fun olderAndroidGetsNoExtraHeight() = assertEquals(0, buttonBar(sdk = 33, density = 1.5f))
+    @Test fun theWindowIsRaisedByTheButtonBar() = assertEquals(Frame(176, 69, 1272, 1032), f.raised(63))
+    @Test fun theWindowNeverLeavesTheTopOfTheScreen() = assertEquals(0, f.raised(500).top)
 }

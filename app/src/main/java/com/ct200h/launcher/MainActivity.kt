@@ -146,12 +146,49 @@ class MainActivity : ComponentActivity() {
         // corners and touch panes are on for exactly as long as the map belongs on screen
         ShellService.framed = nav
         ShellService.adorn(want)
+        if (want) refreshStrip()
         if (want && !navFront) {
             if (!awaitingMap) ShellService.cover(null)
             if (appLauncher.open(nav, frameFor(nav))) { windowedNav = nav; navFront = true; mapExpanded = false }
         } else if (!want && navFront) {
             navFront = false
             leaveMap()
+        }
+    }
+
+    private fun closePanel() { if (screen == Screen.HOME && !wifiOpen) arriving { panelOpen = false } else panelOpen = false }
+
+    private var stripPending = false
+    private var stripAgain = false
+    private val stripPictures = arrayOfNulls<android.graphics.Bitmap>(2)
+    private var stripTurn = 0
+
+    /**
+     * Sends [ShellService] a fresh picture of this screen's strip just above the map's frame, which the
+     * map's window reaches into. Called after every frame this screen draws while the map is showing, so
+     * the strip always matches the date line it covers part of.
+     */
+    private fun refreshStrip() {
+        if (!ShellService.adornWanted || ShellService.instance == null) return
+        // a frame drawn while a picture is being taken means that picture may already be old: take another after it
+        if (stripPending) { stripAgain = true; return }
+        val w = window.decorView.width; val h = window.decorView.height
+        val frame = com.ct200h.launcher.launch.navFrame(w, h)
+        val bar = com.ct200h.launcher.launch.buttonBar(android.os.Build.VERSION.SDK_INT, resources.displayMetrics.density).coerceAtMost(frame.top)
+        if (bar <= 0 || w == 0) return
+        stripPending = true
+        afterFrames(1) {
+            // two pictures take turns, so the one on screen is never the one being written
+            stripTurn = 1 - stripTurn
+            val into = stripPictures[stripTurn]?.takeIf { it.width == frame.right - frame.left && it.height == bar }
+                ?: android.graphics.Bitmap.createBitmap(frame.right - frame.left, bar, android.graphics.Bitmap.Config.ARGB_8888).also { stripPictures[stripTurn] = it }
+            runCatching {
+                android.view.PixelCopy.request(window, android.graphics.Rect(frame.left, frame.top - bar, frame.right, frame.top), into, { result ->
+                    stripPending = false
+                    if (result == android.view.PixelCopy.SUCCESS) ShellService.strip(into)
+                    if (stripAgain) { stripAgain = false; refreshStrip() }
+                }, android.os.Handler(mainLooper))
+            }.onFailure { stripPending = false }
         }
     }
 
@@ -431,6 +468,8 @@ class MainActivity : ComponentActivity() {
         }
         hideSystemBars()
         lifecycleScope.launch { prefs.settings.collect { settings = it; settingsLoaded = true } }
+        // whatever this screen draws above the map is copied to the strip that hides Android's window buttons
+        window.decorView.viewTreeObserver.addOnDrawListener { refreshStrip() }
         setContent {
             val allApps by appsRepo.apps.collectAsStateWithLifecycle()
             val fix by location.fix.collectAsStateWithLifecycle()
@@ -455,7 +494,8 @@ class MainActivity : ComponentActivity() {
             }
             // get the icons ready as soon as the list of apps is known
             androidx.compose.runtime.LaunchedEffect(allApps.size) { com.ct200h.launcher.ui.warmIcons(allApps.map { it.pkg }, appsRepo::icon) }
-            BackHandler { if (panelOpen) panelOpen = false else if (screen == Screen.HOME) mapExpanded = false else screen = Screen.HOME }
+            // Back takes the same smooth path as the buttons do, so the map arrives in one step
+            BackHandler { if (panelOpen) closePanel() else if (screen == Screen.HOME) mapExpanded = false else arriving { screen = Screen.HOME } }
             // make room for the keyboard only when it is this screen being typed into, not Maps beside it
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).then(if (focused) Modifier.imePadding() else Modifier)) {
                 val notice = if (carState.link == com.ct200h.launcher.car.Link.CONNECTED) com.ct200h.launcher.car.notice(carState.readings) else null
@@ -581,7 +621,7 @@ class MainActivity : ComponentActivity() {
                                 com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Auto dim") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
                             ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
-                            onClose = { if (screen == Screen.HOME && !wifiOpen) arriving { panelOpen = false } else panelOpen = false },
+                            onClose = ::closePanel,
                             recent = recentApps.map { pkg -> com.ct200h.launcher.ui.Shortcut(appsRepo.label(pkg) ?: pkg) { openApp(pkg) } },
                             notes = notesNow.map { n ->
                                 com.ct200h.launcher.ui.Shortcut(listOf(appsRepo.label(n.pkg) ?: "", n.title, n.text).filter { it.isNotBlank() }.joinToString("   ")) {

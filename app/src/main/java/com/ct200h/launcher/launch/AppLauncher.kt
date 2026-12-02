@@ -8,6 +8,16 @@ import android.net.Uri
 data class Frame(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /**
+ * The height of the bar of window buttons Android draws along the top of a windowed app. Android 14
+ * always draws one, 42 density pixels tall, and tells the app to keep clear of it; older versions are
+ * left alone because what they draw differs from unit to unit.
+ */
+internal fun buttonBar(sdk: Int, density: Float): Int = if (sdk >= 34) Math.round(42 * density) else 0
+
+/** The same frame made taller at the top by [by], for a window whose top strip is hidden. */
+internal fun Frame.raised(by: Int): Frame = copy(top = (top - by).coerceAtLeast(0))
+
+/**
  * Where the navigation app sits when it is shown inside this home screen: exactly over the
  * map card, so the music and places cards beside it, the rail and the bottom bar all stay.
  * In the same units the screens are laid out in, a hundredth of the width.
@@ -57,7 +67,10 @@ class AppLauncher(private val context: Context) {
     private fun start(intent: Intent, frame: Frame? = null): Boolean = try {
         // no slide or fade: the window should simply be there
         val options = if (frame != null && windowsAllowed()) android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).apply {
-            launchBounds = android.graphics.Rect(frame.left, frame.top, frame.right, frame.bottom)
+            // the window reaches up past the frame by the height of Android's button bar; the home
+            // screen keeps that strip covered, so the buttons are never seen
+            val window = frame.raised(buttonBar(android.os.Build.VERSION.SDK_INT, context.resources.displayMetrics.density))
+            launchBounds = android.graphics.Rect(window.left, window.top, window.right, window.bottom)
         }.toBundle().apply {
             // the public kit has no call for this, but Android reads it from the options it is handed: a free window.
             // (Keeping it above the home screen was tried; Android then gives no way to put it away again.)

@@ -25,6 +25,7 @@ class ShellService : AccessibilityService() {
     private var corners: View? = null
     private val catchers = mutableListOf<View>()
     private var cover: android.widget.ImageView? = null
+    private var strip: android.widget.ImageView? = null
 
     companion object {
         /** The app the home screen is showing inside its own frame, if any. */
@@ -34,6 +35,17 @@ class ShellService : AccessibilityService() {
         /** What the home screen last asked for, kept so a service that starts later can catch up. */
         @Volatile var adornWanted = false
         fun adorn(on: Boolean) { adornWanted = on; instance?.adorn(on) }
+
+        /**
+         * The home screen's own picture of the strip just above the frame. The framed app's window reaches
+         * up into that strip, where Android draws its window buttons; this picture lies over it so the
+         * home screen is what shows there.
+         */
+        fun strip(picture: android.graphics.Bitmap) {
+            val s = instance ?: return
+            s.strip?.setImageBitmap(picture)
+            s.strip?.visibility = if (s.adorned) View.VISIBLE else View.GONE
+        }
         /**
          * Lays a picture of what the home screen is about to show over the frame, hiding the framed app
          * with exactly what will replace it; or, with null, takes that picture away again.
@@ -89,6 +101,18 @@ class ShellService : AccessibilityService() {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.START or Gravity.TOP; x = frame.left; y = frame.top }
         runCatching { getSystemService(WindowManager::class.java).addView(mask, maskParams); corners = mask }
+
+        val bar = com.ct200h.launcher.launch.buttonBar(android.os.Build.VERSION.SDK_INT, resources.displayMetrics.density).coerceAtMost(frame.top)
+        if (bar > 0) {
+            val band = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY; visibility = View.GONE }
+            val bandParams = WindowManager.LayoutParams(
+                frame.right - frame.left, bar, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE,
+            ).apply { gravity = Gravity.START or Gravity.TOP; x = frame.left; y = frame.top - bar }
+            runCatching { getSystemService(WindowManager::class.java).addView(band, bandParams); strip = band }
+        }
 
         // Touching the home screen beside a framed app would bring the home screen's window forward and
         // cover that app. These four clear panes lie over everything around the frame instead; they take
@@ -161,6 +185,7 @@ class ShellService : AccessibilityService() {
         adorned = on
         val v = if (on) View.VISIBLE else View.GONE
         corners?.visibility = v
+        strip?.let { it.visibility = if (on && it.drawable != null) View.VISIBLE else View.GONE }
         catchers.forEach { it.visibility = v }
         if (on) pill?.visibility = View.GONE
     }
@@ -175,6 +200,8 @@ class ShellService : AccessibilityService() {
         corners = null
         catchers.forEach { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
         catchers.clear()
+        strip?.let { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
+        strip = null
         cover?.let { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
         cover = null
         super.onDestroy()

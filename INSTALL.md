@@ -142,6 +142,13 @@ the same two commands with 0 in place of 1.
 To make Maps dark to match: in Google Maps tap your profile picture, then Settings, Theme,
 and choose "Always in dark theme". This is a setting inside Maps and has to be done there.
 
+### Window buttons on the map
+
+Android 14 draws small minimise, maximise and close buttons along the top of any app shown in a window.
+The launcher hides them by making the Maps window slightly taller and covering the extra strip with its
+own picture. Units on an older Android may draw a different bar that is not hidden; if you see one over
+the map, tell me which Android version the unit reports.
+
 ## Making it as fast as the unit allows (recommended)
 
 Android normally works out the fast version of an app slowly, over days of use. This command does it
