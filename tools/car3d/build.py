@@ -54,16 +54,85 @@ def find_wheel(ax, sy):
                 score=inside-12*gap
                 if best is None or score>best[0]: best=(score,cx,cz,r)
     return best[1:]
+CUT_Z,CUT_R=0.34,0.42
 WHEELS={}
 for name,(ax,sy) in {"wheel_fl":(1.30,1),"wheel_fr":(1.30,-1),"wheel_rl":(-1.23,1),"wheel_rr":(-1.23,-1)}.items():
-    cx,cz,r=find_wheel(ax,sy); WHEELS[name]=(cx,sy,cz,r); print("WHEEL",name,round(cx,3),round(cz,3),round(r,3))
+    cx,cz,r=find_wheel(ax,sy)
+    # the search also takes in part of the arch, by a different amount at each corner; cutting by what it
+    # found leaves three arches ragged. Only where the wheel sits along the car is kept. Every wheel is
+    # then cut out with the same circle, so all four arches come out alike.
+    cz,r=CUT_Z,CUT_R
+    WHEELS[name]=(cx,sy,cz,r); print("WHEEL",name,round(cx,3),round(cz,3),round(r,3))
 bm=bmesh.new(); bm.from_mesh(body.data)
 kill=[]
 for f in bm.faces:
     for (cx,sy,cz,r) in WHEELS.values():
-        if all(v.co.y*sy>0.66 and math.hypot(v.co.x-cx,v.co.z-cz)<r+0.012 for v in f.verts): kill.append(f); break
+        # the whole fused wheel goes, its inner half too: left in, it shows as a ghost ring beside the real wheel
+        if all(v.co.y*sy>0.45 and math.hypot(v.co.x-cx,v.co.z-cz)<r+0.012 for v in f.verts): kill.append(f); break
 print("REMOVED", len(kill))
-bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(body.data); bm.free()
+bmesh.ops.delete(bm, geom=kill, context='FACES')
+# The arches the body came with are lumpy and none is centred on its wheel. Round each wheel, everything
+# but the outer skin is taken away (the housing behind the lip), and the skin's edge is then drawn in to
+# one clean circle about the hub, so all four arches are the same shape.
+LIP=0.60
+SILL=0.26      # below this is the floor and the sills, which are left alone
+def near_wheel(co):
+    for (cx,sy,cz,r) in WHEELS.values():
+        if co.y*sy>0.45:
+            d=math.hypot(co.x-cx,co.z-cz)
+            if d<LIP: return (cx,sy,cz,r,d)
+    return None
+housing=[]
+for f in bm.faces:
+    c=f.calc_center_median(); w=near_wheel(c)
+    if not w or c.z<SILL: continue
+    cx,sy,cz,r,d=w
+    # the housing is whatever sits inside the skin, or faces back in towards the hub
+    inward=(f.normal.x*(c.x-cx)+f.normal.z*(c.z-cz))/max(d,1e-4)
+    if c.y*sy<0.72 or inward<-0.25 or f.normal.y*sy<-0.3: housing.append(f)
+bmesh.ops.delete(bm, geom=housing, context='FACES')
+print("HOUSING", len(housing))
+# the body is split along its texture seams, so a true open edge is found on a welded copy
+welded=bm.copy(); bmesh.ops.remove_doubles(welded, verts=welded.verts, dist=1e-5)
+key=lambda co:(round(co.x,4),round(co.y,4),round(co.z,4))
+edge=set()
+for e in welded.edges:
+    if len(e.link_faces)==1:
+        for v in e.verts: edge.add(key(v.co))
+welded.free()
+# how far out the lip sits now, round each wheel, in steps of a few degrees
+BINS=60
+lips={name:[9.0]*BINS for name in WHEELS}
+def which(co):
+    for name,(cx,sy,cz,r) in WHEELS.items():
+        if co.y*sy>0.72 and co.z>SILL-0.04:
+            d=math.hypot(co.x-cx,co.z-cz)
+            if 1e-4<d<LIP: return name,d,int((math.atan2(co.z-cz,co.x-cx)+math.pi)/(2*math.pi)*BINS)%BINS
+    return None
+for v in bm.verts:
+    if key(v.co) in edge:
+        w=which(v.co)
+        if w: lips[w[0]][w[2]]=min(lips[w[0]][w[2]],w[1])
+for name,l in lips.items():
+    # a step with no edge in it borrows its neighbours'; then each takes the middle of three, so one stray point cannot dent the arch
+    for i in range(BINS):
+        if l[i]>8: l[i]=min(l[(i-1)%BINS],l[(i+1)%BINS],l[(i-2)%BINS],l[(i+2)%BINS])
+    lips[name]=[sorted((l[(i-1)%BINS],l[i],l[(i+1)%BINS]))[1] for i in range(BINS)]
+# the skin is drawn in evenly, lip to the circle and less and less further out, so nothing folds over
+moved=0
+for v in bm.verts:
+    w=which(v.co)
+    if not w: continue
+    name,d,i=w; cx,sy,cz,r=WHEELS[name]; L=lips[name][i]; R=r+0.012
+    if L>8 or L>=LIP-0.02: continue
+    to=R if d<=L else R+(d-L)*(LIP-R)/(LIP-L)
+    if key(v.co) in edge and to<R+0.03: to=R
+    blend=min(1.0,max(0.0,(v.co.z-(SILL-0.04))/0.10))
+    k=1.0+(to/d-1.0)*blend
+    v.co.x=cx+(v.co.x-cx)*k; v.co.z=cz+(v.co.z-cz)*k
+    moved+=1
+print("LIP", moved)
+bm.normal_update(); bm.to_mesh(body.data); bm.free()
 # thin the body only a little and leave its surface alone: it is split along seams that open up if moved
 print("TRIS", len(body.data.polygons))
 # clean shading: each point takes the average surface direction of everything within a few
