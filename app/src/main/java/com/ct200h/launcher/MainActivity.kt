@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
     }
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
     private var volume by mutableStateOf(0f)
+    private var muted by mutableStateOf(false)
     private var panelOpen by mutableStateOf(false)
     /** The screen is resting: black with the time, until it is touched. */
     private var screenOff by mutableStateOf(false)
@@ -627,10 +628,20 @@ class MainActivity : ComponentActivity() {
     private fun readVolume() {
         val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         volume = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max
+        muted = runCatching { audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(false)
+        // a silenced stream reports no volume; the bar keeps showing the level it will come back at
+        if (muted && lastLevel > 0f) volume = lastLevel else if (!muted) lastLevel = volume
+    }
+    private var lastLevel = 0f
+    private fun toggleMute() {
+        runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0) }
+        readVolume()
     }
     /** Volume steps added for road speed right now; taken back as the car slows, or when the setting goes off. */
     private var boost = 0
     private fun followSpeed(kmh: Double?) {
+        // turning the volume up would end a silence the driver asked for; the step is made up once the sound is back
+        if (muted) return
         val next = if (settings.louderAtSpeed) com.ct200h.launcher.status.nextBoost(boost, kmh) else 0
         if (next == boost) return
         val way = if (next > boost) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
@@ -725,7 +736,9 @@ class MainActivity : ComponentActivity() {
                                 onQuieter = keepNav { nudgeVolume(android.media.AudioManager.ADJUST_LOWER) },
                                 onLouder = keepNav { nudgeVolume(android.media.AudioManager.ADJUST_RAISE) },
                                 onOpenMusic = { onRail(RailItem.MUSIC) }, onOpenCar = { onRail(RailItem.CAR) },
+                                onMute = keepNav(::toggleMute),
                             ),
+                            muted = muted,
                         )
                     }) {
                         // Home stays alive underneath so its map is never rebuilt.
@@ -813,7 +826,10 @@ class MainActivity : ComponentActivity() {
                     val onNotice by androidx.compose.runtime.rememberUpdatedState(noticeAction)
                     // a strip along the top opens the panel: tap it, or drag down from it
                     if (settingsLoaded && settings.setupDone && !panelOpen) Box(
-                        Modifier.fillMaxWidth().padding(start = com.ct200h.launcher.ui.theme.u(8f)).height(com.ct200h.launcher.ui.theme.u(4.5f))
+                        // On Home and Car the strip covers the date line. Settings and Apps have lists and a search box that
+                        // reach the top, so there it is only a thin edge and never takes a touch meant for them.
+                        Modifier.fillMaxWidth().padding(start = com.ct200h.launcher.ui.theme.u(8f))
+                            .height(com.ct200h.launcher.ui.theme.u(if (screen == Screen.HOME || screen == Screen.CAR) 4.5f else 1.2f))
                             .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 6f && !panelOpen) leaving { panelOpen = true } } }
                             .pointerInput(Unit) {
                                 val shift = com.ct200h.launcher.ui.home.NoticeSpot
@@ -1077,6 +1093,8 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("replay_intro", false)) { screen = Screen.HOME; introDone = false }
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             if (screenOff) { screenOff = false; applyBrightness() }
+            // Home means the plain home screen: whatever of this screen's own was open over it is put away
+            wifiOpen = false; panelOpen = false
             if (screen == Screen.HOME) mapExpanded = false
             screen = Screen.HOME
             pendingPick = null

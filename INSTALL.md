@@ -235,3 +235,8 @@ Only one line shows beside the date at a time: a problem with the car comes firs
 or overdue, then ice, then a date that is only coming up.
 
 When that line says "Low fuel", touching it shows the fuel stations near you on the map.
+
+## Mute
+
+Touch the volume level in the bottom bar to silence the music; touch it again to bring it back at the
+same level. The level turns grey while it is silenced.

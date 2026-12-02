@@ -167,6 +167,9 @@ class ShellService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         // Android's own layers come and go over every app; they must not flip the control
         if (pkg == "com.android.systemui" || pkg == "android") return
+        // the keyboard coming up is not another app in front: over this home screen's own search or settings
+        // it must not bring the floating Home and Back out on top of the keys
+        if (pkg == android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/')) return
         // this control appearing is itself reported as a window of this app; only the home screen
         // proper counts as "the launcher is in front"
         val screen = event.className?.toString().orEmpty()

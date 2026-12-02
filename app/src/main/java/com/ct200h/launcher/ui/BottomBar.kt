@@ -34,6 +34,7 @@ class BarActions(
     val onPrev: () -> Unit, val onPlayPause: () -> Unit, val onNext: () -> Unit,
     val onQuieter: () -> Unit, val onLouder: () -> Unit,
     val onOpenMusic: () -> Unit, val onOpenCar: () -> Unit,
+    val onMute: () -> Unit = {},
 )
 
 /**
@@ -41,7 +42,7 @@ class BarActions(
  * road speed and the posted limit in the middle, volume on the right. Always in the same place.
  */
 @Composable
-fun BottomBar(now: NowPlaying?, speedKmh: Double?, limit: Int?, volume: Float, actions: BarActions) {
+fun BottomBar(now: NowPlaying?, speedKmh: Double?, limit: Int?, volume: Float, actions: BarActions, muted: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().height(u(5.4f)).clip(RoundedCornerShape(u(1.6f))).background(Palette.Card)
             .padding(horizontal = u(1.2f)),
@@ -75,8 +76,11 @@ fun BottomBar(now: NowPlaying?, speedKmh: Double?, limit: Int?, volume: Float, a
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
             Sign("−", "Volume down", actions.onQuieter)
-            Box(Modifier.width(u(11f)).height(u(0.5f)).clip(CircleShape).background(Palette.Track)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(volume.coerceIn(0f, 1f)).clip(CircleShape).background(Palette.TextPrimary))
+            // a touch on the level itself silences the music and brings it back at the same level
+            Box(Modifier.width(u(11f)).height(u(4.6f)).plainClick(if (muted) "Sound on" else "Mute", actions.onMute), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(u(0.5f)).clip(CircleShape).background(Palette.Track)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(volume.coerceIn(0f, 1f)).clip(CircleShape).background(if (muted) Palette.TextSoft else Palette.TextPrimary))
+                }
             }
             Sign("+", "Volume up", actions.onLouder)
         }
