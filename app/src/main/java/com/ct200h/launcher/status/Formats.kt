@@ -14,10 +14,10 @@ fun formatDate(d: LocalDate): String = d.format(dateFormat)
 
 fun formatTime(t: LocalTime): String = t.format(timeFormat)
 
-/** "9° outside", or null when the temperature is unknown and the label should be hidden. */
-fun formatTemp(celsius: Double?): String? {
+/** "9° outside", or "Snow, -5° outside" when something is falling, or null when the temperature is unknown and the label should be hidden. */
+fun formatTemp(celsius: Double?, sky: String? = null): String? {
     if (celsius == null || celsius.isNaN()) return null
     val magnitude = abs(celsius).roundToLong()
     val sign = if (celsius < 0 && magnitude != 0L) "-" else ""
-    return "$sign$magnitude° outside"
+    return (if (sky != null) "$sky, " else "") + "$sign$magnitude° outside"
 }

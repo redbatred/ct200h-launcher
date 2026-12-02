@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A temperature and the wall clock time it was read. */
-data class Reading(val celsius: Double, val atMs: Long)
+data class Reading(val celsius: Double, val atMs: Long, val sky: String? = null)
 
 /** Outside temperature at the car's position. Null whenever it is not known. */
 class WeatherRepository(private val fix: StateFlow<Fix?>, scope: CoroutineScope) {
@@ -34,14 +34,14 @@ class WeatherRepository(private val fix: StateFlow<Fix?>, scope: CoroutineScope)
                 val here = fix.value
                 if (due && here != null) {
                     lastAttemptMs = now
-                    fetch(here)?.let { _reading.value = Reading(it, System.currentTimeMillis()) }
+                    fetch(here)?.let { (celsius, sky) -> _reading.value = Reading(celsius, System.currentTimeMillis(), sky) }
                 }
                 delay(CHECK_MS)
             }
         }
     }
 
-    private suspend fun fetch(here: Fix): Double? = withContext(Dispatchers.IO) {
+    private suspend fun fetch(here: Fix): Pair<Double, String?>? = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(weatherUrl(here.lat, here.lon)).openConnection() as HttpURLConnection).apply {
@@ -49,7 +49,7 @@ class WeatherRepository(private val fix: StateFlow<Fix?>, scope: CoroutineScope)
                 readTimeout = 5000
             }
             if (connection.responseCode != 200) null
-            else parseTemperature(connection.inputStream.bufferedReader().use { it.readText() })
+            else connection.inputStream.bufferedReader().use { it.readText() }.let { body -> parseTemperature(body)?.let { it to parseSky(body) } }
         } catch (e: Exception) {
             null
         } finally {

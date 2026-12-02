@@ -56,18 +56,31 @@ fun fuelLitresPerHour(fuelRate: Double?, maf: Double?, rpm: Double?): Double? = 
 }
 
 /** Totals since the car was started. */
-data class Trip(val distanceKm: Double = 0.0, val durationMs: Long = 0, val fuelL: Double? = null) {
+data class Trip(
+    val distanceKm: Double = 0.0, val durationMs: Long = 0, val fuelL: Double? = null,
+    /** Distance covered with the engine off, and the distance over which the car said either way. */
+    val electricKm: Double = 0.0, val knownKm: Double = 0.0,
+) {
 
-    /** Adds [dtMs] of driving. Gaps longer than [maxGapMs] (the unit was asleep) are not counted. */
-    fun advance(dtMs: Long, speedKmh: Double?, litresPerHour: Double?, maxGapMs: Long = 5_000): Trip {
+    /**
+     * Adds [dtMs] of driving. Gaps longer than [maxGapMs] (the unit was asleep) are not counted.
+     * [engineOn] is null when the car is not saying whether its engine is running.
+     */
+    fun advance(dtMs: Long, speedKmh: Double?, litresPerHour: Double?, maxGapMs: Long = 5_000, engineOn: Boolean? = null): Trip {
         if (dtMs <= 0 || dtMs > maxGapMs) return this
         val hours = dtMs / 3_600_000.0
-        return Trip(
-            distanceKm = distanceKm + (speedKmh ?: 0.0) * hours,
+        val km = (speedKmh ?: 0.0) * hours
+        return copy(
+            distanceKm = distanceKm + km,
             durationMs = durationMs + dtMs,
             fuelL = if (litresPerHour == null) fuelL else (fuelL ?: 0.0) + litresPerHour * hours,
+            electricKm = if (engineOn == false) electricKm + km else electricKm,
+            knownKm = if (engineOn != null) knownKm + km else knownKm,
         )
     }
+
+    /** The share of the trip driven with the engine off, in percent. Null until the car has reported enough to say. */
+    fun electricShare(): Int? = if (knownKm < 0.5) null else (electricKm / knownKm * 100.0).roundToInt().coerceIn(0, 100)
 
     fun averageL100(): Double? =
         if (fuelL == null || distanceKm < 0.5) null else fuelL / distanceKm * 100.0
@@ -93,5 +106,14 @@ fun consumptionText(l100: Double?): String =
     if (l100 == null) NONE else String.format(Locale.US, "%.1f L/100 km", l100)
 
 fun tempText(celsius: Double?): String = if (celsius == null) NONE else "${celsius.roundToInt()}°"
+
+fun shareText(percent: Int?): String = if (percent == null) NONE else "$percent%"
+
+/**
+ * Whether the trip's clock should be running: the car is switched on, it is moving, or it has already
+ * gone somewhere and is only waiting. A parked car with nothing begun is not timed.
+ */
+internal fun underWay(trip: Trip, speedKmh: Double?, carOn: Boolean): Boolean =
+    carOn || (speedKmh ?: 0.0) >= MOVING_KMH || trip.distanceKm > 0.0
 
 fun voltsText(volts: Double?): String = if (volts == null) NONE else String.format(Locale.US, "%.1f V", volts)

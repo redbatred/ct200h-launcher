@@ -49,7 +49,13 @@ Whatever your car does not report shows as "--". The energy flow is worked out f
 
 With the plug connected the Car screen also shows how far the fuel should take you, worked out from the tank level and what your own earlier trips used, and the 12 V battery's voltage. With the car switched on that should read about 13.5 to 14.5 V. If it drops below 11.8 V the screen says "12 V battery low": have it checked, since a weak one is the usual reason a CT200h will not start.
 
+The trip card also shows "Electric": the share of the trip driven with the petrol engine off. It appears once the car has reported half a kilometre. The trip's time only runs while the car is on or moving, so a parked car no longer collects hours.
+
 When it is 3 degrees or colder outside, "Ice possible" shows beside the date on every screen. That needs only the hotspot, not the plug.
+
+When rain, snow, fog or a storm is reported where the car is, the word shows before the temperature, as in "Snow, -5° outside".
+
+"Turn the music up at speed" in settings, under Driving, adds one volume step at 50, 90 and 120 km/h and takes them back as you slow down. It is off until you switch it on, and a level you set by hand is kept.
 
 ## What needs internet
 

@@ -72,15 +72,20 @@ class CarRepository(
                 val readings = demo ?: live
                 val speed = readings.speedKmh ?: gpsSpeedKmh()
                 val before = _state.value
+                // a parked car with no trip begun is not timed, so nothing changes and nothing is redrawn
+                val counting = underWay(before.trip, speed, carOn = readings.rpm != null)
                 _state.value = CarState(
                     link = if (demo != null) Link.CONNECTED else linkState,
                     readings = readings,
                     drive = inferDrive(readings.rpm, readings.speedKmh, previousSpeed),
-                    trip = before.trip.advance(now - last, speed, readings.litresPerHour),
+                    trip = if (counting) before.trip.advance(now - last, speed, readings.litresPerHour, engineOn = readings.rpm?.let { it > 300.0 }) else before.trip,
                 )
-                // a trip ends by itself once the car has stood still for a while
+                // a trip ends by itself once the car has stood still for a while; one too short to keep is simply cleared
                 idleMs = if ((speed ?: 0.0) < 1.0) idleMs + (now - last).coerceAtMost(5_000) else 0L
-                if (tripOver(idleMs) && worthKeeping(_state.value.trip)) { onTripEnded(_state.value.trip); _state.value = _state.value.copy(trip = Trip()) }
+                if (tripOver(idleMs) && _state.value.trip != Trip()) {
+                    if (worthKeeping(_state.value.trip)) onTripEnded(_state.value.trip)
+                    _state.value = _state.value.copy(trip = Trip())
+                }
                 previousSpeed = readings.speedKmh
                 last = now
             }

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 fun weatherUrl(lat: Double, lon: Double): String =
     String.format(
         Locale.US,
-        "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m",
+        "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code",
         lat, lon,
     )
 
@@ -27,6 +27,24 @@ fun parseTemperature(json: String): Double? = try {
     val value = Json.parseToJsonElement(json).jsonObject["current"]
         ?.jsonObject?.get("temperature_2m")?.jsonPrimitive
     if (value == null || value.isString) null else value.doubleOrNull
+} catch (e: Exception) {
+    null
+}
+
+/**
+ * What is falling or hanging in the air, from the same response, as one plain word. Clear and cloudy
+ * skies give null: only weather that changes how you drive is worth a word on the screen.
+ */
+fun parseSky(json: String): String? = try {
+    val code = Json.parseToJsonElement(json).jsonObject["current"]?.jsonObject?.get("weather_code")?.jsonPrimitive?.doubleOrNull?.toInt()
+    when (code) {
+        45, 48 -> "Fog"
+        56, 57, 66, 67 -> "Freezing rain"
+        in 51..55, in 61..65, in 80..82 -> "Rain"
+        in 71..77, 85, 86 -> "Snow"
+        in 95..99 -> "Storm"
+        else -> null
+    }
 } catch (e: Exception) {
     null
 }

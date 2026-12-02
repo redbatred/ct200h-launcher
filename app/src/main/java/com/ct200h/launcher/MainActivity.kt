@@ -465,6 +465,17 @@ class MainActivity : ComponentActivity() {
         val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         volume = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max
     }
+    /** Volume steps added for road speed right now; taken back as the car slows, or when the setting goes off. */
+    private var boost = 0
+    private fun followSpeed(kmh: Double?) {
+        val next = if (settings.louderAtSpeed) com.ct200h.launcher.status.nextBoost(boost, kmh) else 0
+        if (next == boost) return
+        val way = if (next > boost) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
+        // relative steps, so a level the driver sets by hand is kept and only the extra comes and goes
+        repeat(kotlin.math.abs(next - boost)) { runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, way, 0) } }
+        boost = next
+        readVolume()
+    }
     private fun nudgeVolume(direction: Int) {
         runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, 0) }
         readVolume()
@@ -509,6 +520,8 @@ class MainActivity : ComponentActivity() {
                 applyBrightness()
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            val roadSpeed = carState.readings.speedKmh ?: fix?.speedKmh
+            androidx.compose.runtime.LaunchedEffect(roadSpeed?.let { (it / 5).toInt() }, settings.louderAtSpeed) { followSpeed(roadSpeed) }
             // after any change of screen, or any touch that brought this screen forward, settle the map
             androidx.compose.runtime.LaunchedEffect(screen, panelOpen, wifiOpen, screenOff, pendingPick, introDone, settingsLoaded, resumes) {
                 syncNav()
@@ -547,7 +560,7 @@ class MainActivity : ComponentActivity() {
                         // Home stays alive underneath so its map is never rebuilt.
                         HomeScreen(
                                     date = formatDate(clock.toLocalDate()),
-                                    temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
+                                    temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs), reading?.sky),
                                     time = formatTime(clock.toLocalTime()),
                                     fix = fix,
                                     online = online,
@@ -578,7 +591,7 @@ class MainActivity : ComponentActivity() {
                             Box(Modifier.fillMaxSize().background(Palette.Background).plainClick("Screen") { }) {
                                 if (shown.value == Screen.CAR) CarScreen(
                                     date = formatDate(clock.toLocalDate()),
-                                    temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs)),
+                                    temp = formatTemp(freshTemp(reading?.celsius, reading?.atMs ?: 0L, clockMs), reading?.sky),
                                     time = formatTime(clock.toLocalTime()),
                                     state = carState,
                                     trips = settings.trips,
@@ -675,6 +688,7 @@ class MainActivity : ComponentActivity() {
             unhide = { pkg -> lifecycleScope.launch { prefs.setHidden(pkg, false) } },
             setNightDim = { on -> lifecycleScope.launch { prefs.setNightDim(on) } },
             setSpeedLimit = { on -> lifecycleScope.launch { prefs.setSpeedLimit(on) } },
+            setLouderAtSpeed = { on -> lifecycleScope.launch { prefs.setLouderAtSpeed(on) } },
             openMediaAccess = { appLauncher.openSystem(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             requestLocation = ::requestLocation,
             openHomeSettings = { appLauncher.openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },

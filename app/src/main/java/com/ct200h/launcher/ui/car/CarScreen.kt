@@ -41,6 +41,7 @@ import com.ct200h.launcher.car.distanceText
 import com.ct200h.launcher.car.durationText
 import com.ct200h.launcher.car.percentText
 import com.ct200h.launcher.car.rangeKm
+import com.ct200h.launcher.car.shareText
 import com.ct200h.launcher.car.rangeText
 import com.ct200h.launcher.car.usualL100
 import com.ct200h.launcher.car.voltsText
@@ -142,12 +143,14 @@ fun CarScreen(date: String, temp: String?, time: String, state: CarState, trips:
                         )
                     }
                     Row {
-                        Figure(distanceText(state.trip.distanceKm), "Distance", Modifier.weight(1f))
-                        Figure(durationText(state.trip.durationMs), "Time", Modifier.weight(1f))
+                        Figure(distanceText(state.trip.distanceKm), "Distance", Modifier.weight(1.4f))
+                        Figure(durationText(state.trip.durationMs), "Time", Modifier.weight(1.8f))
                     }
                     Row {
-                        Figure(consumptionText(state.trip.averageL100()), "Average", Modifier.weight(1f))
-                        Figure(tempText(state.readings.coolantC), "Engine", Modifier.weight(1f))
+                        Figure(consumptionText(state.trip.averageL100()), "Average", Modifier.weight(1.4f))
+                        // how much of the trip the petrol engine sat out
+                        Figure(shareText(state.trip.electricShare()), "Electric", Modifier.weight(1f))
+                        Figure(tempText(state.readings.coolantC), "Engine", Modifier.weight(0.8f))
                     }
                 }
                 if (trips.isNotEmpty()) Column(
