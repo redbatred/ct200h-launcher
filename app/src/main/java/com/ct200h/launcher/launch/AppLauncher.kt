@@ -47,7 +47,11 @@ class AppLauncher(private val context: Context) {
     fun navigateTo(address: String, navPkg: String, frame: Frame? = null): Boolean {
         val uri = navigationUri(address, navPkg) ?: return false
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-        return start(Intent(view).setPackage(navPkg), frame) || start(view, frame)
+        // Shown in the frame, the request must go into the window that is already there. Left to itself the
+        // navigation app opens a second window, and Android moves a new window aside when it would sit
+        // exactly on another, so the map would land out of its frame.
+        val into = if (frame != null && windowsAllowed()) Intent.FLAG_ACTIVITY_CLEAR_TASK else 0
+        return start(Intent(view).setPackage(navPkg).addFlags(into), frame) || start(view, frame)
     }
 
     /** Whether this unit can show an app in a window over the home screen. */
