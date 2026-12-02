@@ -170,10 +170,14 @@ class MainActivity : ComponentActivity() {
                 if (result != android.view.PixelCopy.SUCCESS) then(null) else {
                     if (hole) {
                         val f = com.ct200h.launcher.launch.navFrame(w, h)
-                        android.graphics.Canvas(picture).drawRect(
-                            f.left.toFloat(), f.top.toFloat(), f.right.toFloat(), f.bottom.toFloat(),
-                            android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) },
-                        )
+                        // the opening has the same rounded corners the map wears, so the map never looks square
+                        val box = android.graphics.RectF(f.left.toFloat(), f.top.toFloat(), f.right.toFloat(), f.bottom.toFloat())
+                        val round = w / 100f * 2f
+                        val canvas = android.graphics.Canvas(picture)
+                        canvas.drawRect(box, android.graphics.Paint().apply { color = android.graphics.Color.BLACK })
+                        canvas.drawRoundRect(box, round, round, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+                        })
                     }
                     if (hole) then(picture) else solid(picture, then)
                 }
@@ -245,8 +249,10 @@ class MainActivity : ComponentActivity() {
         }
         afterFrames(4) {
             snapshot(hole = false) { after ->
-                if (after != null && !navFront) ShellService.cover(after)
-                forward()
+                // the new picture must be on the glass before this screen comes forward; otherwise, for one
+                // frame, the old picture's map opening shows the new screen through it
+                if (after != null && !navFront) { ShellService.cover(after); afterFrames(3) { forward() } }
+                else forward()
             }
         }
     }
