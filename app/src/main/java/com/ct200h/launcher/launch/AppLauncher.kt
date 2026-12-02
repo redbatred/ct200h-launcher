@@ -17,6 +17,11 @@ internal fun buttonBar(sdk: Int, density: Float): Int = if (sdk >= 34) Math.roun
 /** The same frame made taller at the top by [by], for a window whose top strip is hidden. */
 internal fun Frame.raised(by: Int): Frame = copy(top = (top - by).coerceAtLeast(0))
 
+/** Whether a window is somewhere other than where it was put: moved or resized by more than a rounding error. */
+internal fun displaced(wanted: Frame, actual: Frame, slack: Int = 3): Boolean =
+    kotlin.math.abs(wanted.left - actual.left) > slack || kotlin.math.abs(wanted.top - actual.top) > slack ||
+        kotlin.math.abs(wanted.right - actual.right) > slack || kotlin.math.abs(wanted.bottom - actual.bottom) > slack
+
 /**
  * Where the navigation app sits when it is shown inside this home screen: exactly over the
  * map card, so the music and places cards beside it, the rail and the bottom bar all stay.

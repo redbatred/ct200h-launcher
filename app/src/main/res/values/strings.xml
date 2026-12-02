@@ -1,3 +1,3 @@
 <resources>
-    <string name="shell_service_description">Shows Home and Back over other apps, so the Android bar is not needed. It reads nothing from the screen.</string>
+    <string name="shell_service_description">Shows Home and Back over other apps, so the Android bar is not needed. It also checks where the map\'s window sits, to keep it in its frame. It reads none of what apps show.</string>
 </resources>

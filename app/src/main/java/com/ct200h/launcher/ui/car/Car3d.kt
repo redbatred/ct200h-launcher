@@ -111,6 +111,11 @@ class Car3d(context: Context) {
     private var running = false
     private var attached = false
     private var quality = Quality.FULL
+    /** Standing by, unseen, until told to arrive. Never for long: see [frame]. */
+    @Volatile private var waiting = false
+
+    /** Starts the arrival of a car that was asked to wait. */
+    fun go() { waiting = false }
     private var judging = false
     private var tick = 0
     private var statFrames = 0
@@ -205,6 +210,7 @@ class Car3d(context: Context) {
         shownOn = surface
         endWarmUp()
         intro = 0f; arrive = 0f; firstFrame = true; attachedAt = System.nanoTime()
+        waiting = CarStage.holdNext; CarStage.holdNext = false
         // the first stretch after arriving includes setting up, so it is not judged
         statFrames = 0; statDrawn = 0; statSince = 0L; judging = false
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
@@ -382,7 +388,10 @@ class Car3d(context: Context) {
         override fun doFrame(nanos: Long) {
             if (!running) return
             choreographer.postFrameCallback(this)
-            val dt = if (lastFrame == 0L) 0f else ((nanos - lastFrame) / 1e9f).coerceAtMost(0.1f)
+            // a waiting car is let go by itself after a moment, in case nobody says so
+            if (waiting && nanos - attachedAt > 1_200_000_000L) waiting = false
+            // the first frames after any pause are taken as one ordinary frame each, so the arrival never starts with a jump
+            val dt = if (lastFrame == 0L || waiting) 0f else ((nanos - lastFrame) / 1e9f).coerceAtMost(0.034f)
             lastFrame = nanos
             update(dt)
             val chain = swapChain ?: return

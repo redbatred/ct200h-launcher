@@ -55,6 +55,7 @@ import com.ct200h.launcher.launch.Slot
 import com.ct200h.launcher.launch.Target
 import com.ct200h.launcher.launch.resolveMusic
 import com.ct200h.launcher.launch.resolveSlot
+import com.ct200h.launcher.launch.raised
 import com.ct200h.launcher.media.NowPlayingRepository
 import com.ct200h.launcher.status.Connectivity
 import com.ct200h.launcher.status.LocationRepository
@@ -149,7 +150,7 @@ class MainActivity : ComponentActivity() {
     private fun syncNav() {
         if (!appLauncher.windowsAllowed()) return
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
-        val want = screen == Screen.HOME && !panelOpen && !wifiOpen && !screenOff && pendingPick == null && introDone && settings.setupDone && nav in installed()
+        val want = wantsMap()
         // corners and touch panes are on for exactly as long as the map belongs on screen
         ShellService.framed = nav
         ShellService.adorn(want)
@@ -162,6 +163,70 @@ class MainActivity : ComponentActivity() {
             leaveMap()
         }
     }
+
+    /** Whether this screen, not the map's window, is the one in front right now. */
+    private var inFront = true
+    private var mapTries = 0
+
+    /**
+     * Looks after the framed map for as long as Home is showing. If the map should be there but this
+     * screen is the one in front (Android closed the map, or it crashed), it is opened again.
+     */
+    private suspend fun watchMap() {
+        var tryAt = 0L
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            // the map is in front: all is well, and the next trouble starts with quick tries again
+            if (!inFront && !focused) straighten()
+            // Android does not always say when this screen is in front again (it stays silent when the map is
+            // closed underneath), but it does hand this screen the focus, which the map otherwise holds
+            if (!inFront && !focused) { mapTries = 0; tryAt = 0L; continue }
+            if (!appLauncher.windowsAllowed() || !wantsMap() || switching || held || awaitingMap) { tryAt = 0L; continue }
+            val now = android.os.SystemClock.uptimeMillis()
+            if (tryAt == 0L) tryAt = now + com.ct200h.launcher.launch.mapRetryMs(mapTries)
+            else if (now >= tryAt) { mapTries++; navFront = false; syncNav(); tryAt = now + com.ct200h.launcher.launch.mapRetryMs(mapTries) }
+        }
+    }
+
+    private var askew = 0
+    private var straightenedAt = 0L
+
+    /**
+     * Checks that the map's window is exactly in its frame, and if it has been moved or resized, puts it
+     * back. Android gives no way to move another app's window, so the map is closed and opened afresh,
+     * which only the unit's owner may do; it takes a second or two and is needed rarely, if ever.
+     */
+    private suspend fun straighten() {
+        if (!wantsMap() || switching || held || awaitingMap) { askew = 0; return }
+        val actual = ShellService.instance?.framedBounds() ?: return
+        val w = window.decorView.width; val h = window.decorView.height
+        val bar = com.ct200h.launcher.launch.buttonBar(android.os.Build.VERSION.SDK_INT, resources.displayMetrics.density)
+        val wanted = com.ct200h.launcher.launch.navFrame(w, h).raised(bar)
+        if (!com.ct200h.launcher.launch.displaced(wanted, actual)) { askew = 0; return }
+        // seen twice running, so a window caught mid-change is not mistaken for one out of place
+        if (++askew < 2) return
+        askew = 0
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!isOwner || now - straightenedAt < 20_000) return
+        straightenedAt = now
+        val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
+        val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return
+        val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+        android.util.Log.i("Switch", "map window out of place at $actual, wanted $wanted: opening it afresh")
+        runCatching {
+            dpm.setApplicationHidden(admin, nav, true)
+            kotlinx.coroutines.delay(400)
+            dpm.setApplicationHidden(admin, nav, false)
+        }
+        kotlinx.coroutines.delay(600)
+        navFront = false
+        syncNav()
+    }
+
+    /** Whether the framed map belongs on screen right now: Home is showing with nothing over it, and the map app exists. */
+    private fun wantsMap(): Boolean =
+        screen == Screen.HOME && !panelOpen && !wifiOpen && !screenOff && pendingPick == null && introDone && settings.setupDone &&
+            (settings.slots[Slot.NAV] ?: GOOGLE_MAPS) in installed()
 
     private fun closePanel() { if (screen == Screen.HOME && !wifiOpen && !screenOff) arriving { panelOpen = false } else panelOpen = false }
 
@@ -292,26 +357,56 @@ class MainActivity : ComponentActivity() {
      * swapped for one of the new screen, in a single step, and this screen is brought forward beneath it.
      */
     private fun leaving(change: () -> Unit) {
+        if (switching) { queued = { leaving(change) }; return }
         if (!navFront || ShellService.instance == null) { change(); return }
         switchBegan = android.os.SystemClock.uptimeMillis()
+        beginSwitch()
         snapshot(hole = true) { before ->
-            if (before == null) { change(); return@snapshot }
+            if (before == null) { change(); endSwitch(); return@snapshot }
             held = true
             ShellService.cover(before) { change() }
             // never leave the picture up if something goes wrong
-            lifecycleScope.launch { kotlinx.coroutines.delay(1500); if (held) { held = false; ShellService.cover(null) } }
+            lifecycleScope.launch { kotlinx.coroutines.delay(1500); if (held) { uncover() } }
         }
     }
     private var held = false
+
+    /** Takes the held picture away. The 3D car, kept still behind it, starts its arrival only now, so none of it is missed. */
+    private fun uncover() { held = false; ShellService.cover(null); com.ct200h.launcher.ui.car.CarStage.peek()?.go(); endSwitch() }
+
+    /**
+     * A switch to or from the map takes a few frames to finish. A second one asked for in that time
+     * waits its turn; without this the two could finish in the wrong order and leave the wrong screen up.
+     * Only the latest request is kept: it is where the driver wants to end up.
+     */
+    private var switching = false
+    private var switchNo = 0
+    private var queued: (() -> Unit)? = null
+
+    private fun beginSwitch() {
+        switching = true
+        val mine = ++switchNo
+        // never left stuck: if this switch has not settled in good time, the next may go
+        lifecycleScope.launch { kotlinx.coroutines.delay(2000); if (switching && switchNo == mine) endSwitch() }
+    }
+
+    private fun endSwitch() {
+        if (!switching) return
+        switching = false
+        queued?.let { next -> queued = null; window.decorView.post(next) }
+    }
     private var switchBegan = 0L
 
     /** Makes a change that brings the map on screen: the old screen is held as a picture until the map is in front. */
     private fun arriving(change: () -> Unit) {
+        if (switching) { queued = { arriving(change) }; return }
         if (!appLauncher.windowsAllowed() || ShellService.instance == null || navFront) { change(); return }
+        beginSwitch()
         snapshot(hole = false) { before ->
             if (before != null) { ShellService.cover(before); held = true; awaitingMap = true }
             change()
-            lifecycleScope.launch { kotlinx.coroutines.delay(1200); if (awaitingMap) { awaitingMap = false; held = false; ShellService.cover(null) } }
+            if (before == null) endSwitch()
+            lifecycleScope.launch { kotlinx.coroutines.delay(1200); if (awaitingMap) { awaitingMap = false; uncover() } }
         }
     }
     private var awaitingMap = false
@@ -320,9 +415,11 @@ class MainActivity : ComponentActivity() {
     private fun leaveMap() {
         fun forward() {
             android.util.Log.i("Switch", "new screen shown ${android.os.SystemClock.uptimeMillis() - switchBegan} ms after the touch")
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            // "no user action": the map is being covered by this screen, not left by the driver, so a map that is
+            // guiding must not shrink itself into a floating picture
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
             overridePendingTransition(0, 0)
-            lifecycleScope.launch { kotlinx.coroutines.delay(900); held = false; ShellService.cover(null) }
+            lifecycleScope.launch { kotlinx.coroutines.delay(900); uncover() }
         }
         // the car has its own surface, which takes a moment longer to appear than the rest of the screen
         whenShown(window.decorView, extra = if (screen == Screen.CAR) 3 else 1) {
@@ -523,6 +620,7 @@ class MainActivity : ComponentActivity() {
                 applyBrightness()
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
+            androidx.compose.runtime.LaunchedEffect(Unit) { watchMap() }
             val drives by driveTimes.times.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(fix, online, settings.driveTimes, settings.home, settings.work, clockMs / 60_000) {
                 driveTimes.update(settings.driveTimes, fix, online, settings.home, settings.homeAt, settings.work, settings.workAt)
@@ -536,7 +634,7 @@ class MainActivity : ComponentActivity() {
             // get the icons ready as soon as the list of apps is known
             androidx.compose.runtime.LaunchedEffect(allApps.size) { com.ct200h.launcher.ui.warmIcons(allApps.map { it.pkg }, appsRepo::icon) }
             // Back takes the same smooth path as the buttons do, so the map arrives in one step
-            BackHandler { if (screenOff) wakeScreen() else if (panelOpen) closePanel() else if (screen == Screen.HOME) mapExpanded = false else arriving { screen = Screen.HOME } }
+            BackHandler { if (screenOff) wakeScreen() else if (panelOpen) closePanel() else if (screen == Screen.HOME && !switching) mapExpanded = false else arriving { screen = Screen.HOME } }
             // make room for the keyboard only when it is this screen being typed into, not Maps beside it
             BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background).then(if (focused) Modifier.imePadding() else Modifier)) {
                 // the car's own troubles need the plug; ice on the road only needs the temperature outside
@@ -744,14 +842,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onRail(item: RailItem) {
+        android.util.Log.i("Switch", "rail $item")
         pendingPick = null
         // any choice on the rail puts the windowed navigation app away first
         hideNav()
         railLit = if (item == RailItem.MUSIC || item == RailItem.PHONE || item == RailItem.CAMERA) item else null
         if (railLit != null) lifecycleScope.launch { kotlinx.coroutines.delay(1400); railLit = null }
         when (item) {
-            RailItem.HOME -> if (screen == Screen.HOME) mapExpanded = false else arriving { screen = Screen.HOME }
-            RailItem.CAR -> leaving { screen = Screen.CAR }
+            // while another switch is still finishing, "already on Home" cannot be trusted: it takes its turn like any other
+            RailItem.HOME -> if (screen == Screen.HOME && !switching) mapExpanded = false else arriving { screen = Screen.HOME }
+            RailItem.CAR -> {
+                // while a picture is held over the switch, the car waits behind it instead of arriving unseen
+                leaving { com.ct200h.launcher.ui.car.CarStage.holdNext = held; screen = Screen.CAR }
+            }
             RailItem.APPS -> leaving { screen = Screen.APPS }
             RailItem.SETTINGS -> leaving { focusAddress = null; screen = Screen.SETTINGS }
             RailItem.MUSIC -> openMusic()
@@ -825,11 +928,12 @@ class MainActivity : ComponentActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         // the map has come to the front: let it be drawn, then take the held picture away
-        if (!isTopResumedActivity && awaitingMap) afterFrames(9) { awaitingMap = false; held = false; ShellService.cover(null) }
+        if (!isTopResumedActivity && awaitingMap) afterFrames(9) { awaitingMap = false; uncover() }
+        inFront = isTopResumedActivity
         if (isTopResumedActivity) {
             navFront = false; resumes++
             // this screen is in front now; give it a moment to be shown before the picture over it goes
-            whenShown(window.decorView, extra = 2) { held = false; ShellService.cover(null) }
+            whenShown(window.decorView, extra = 2) { uncover() }
         }
     }
 

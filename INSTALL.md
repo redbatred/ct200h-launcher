@@ -154,6 +154,19 @@ the same two commands with 0 in place of 1.
 To make Maps dark to match: in Google Maps tap your profile picture, then Settings, Theme,
 and choose "Always in dark theme". This is a setting inside Maps and has to be done there.
 
+### The map looks after itself
+
+While Home is showing, the launcher keeps an eye on the map:
+
+- If Maps is closed underneath or crashes, it is opened again within a few seconds.
+- If the map's window ever ends up out of its frame (moved or resized), it is closed and opened afresh in
+  the right place. This needs the owner step above, takes a second or two, and ends any route in progress.
+- Tapping Home or Work sends the route into the map that is already showing, instead of a second window.
+- Switches asked for in quick succession are done in turn, so you always end on the last screen you tapped.
+
+To tell where the map's window is, the "CT200h Home and Back" accessibility service looks at the list of
+windows on screen. It does not read what any app is showing.
+
 ### Window buttons on the map
 
 Android 14 draws small minimise, maximise and close buttons along the top of any app shown in a window.

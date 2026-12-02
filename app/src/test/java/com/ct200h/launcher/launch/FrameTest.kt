@@ -24,3 +24,11 @@ class FrameTest {
     @Test fun theWindowIsRaisedByTheButtonBar() = assertEquals(Frame(176, 69, 1272, 1032), f.raised(63))
     @Test fun theWindowNeverLeavesTheTopOfTheScreen() = assertEquals(0, f.raised(500).top)
 }
+
+class DisplacedTest {
+    private val want = Frame(176, 69, 1272, 1032)
+    @org.junit.Test fun aWindowWhereItBelongsIsNotDisplaced() = org.junit.Assert.assertEquals(false, displaced(want, want))
+    @org.junit.Test fun aPixelOrTwoOfRoundingIsNotDisplaced() = org.junit.Assert.assertEquals(false, displaced(want, Frame(177, 68, 1273, 1031)))
+    @org.junit.Test fun aWindowMovedAsideIsDisplaced() = org.junit.Assert.assertEquals(true, displaced(want, Frame(301, 144, 1397, 1107)))
+    @org.junit.Test fun aWindowResizedIsDisplaced() = org.junit.Assert.assertEquals(true, displaced(want, Frame(176, 69, 1100, 1032)))
+}

@@ -124,6 +124,10 @@ class ShellService : AccessibilityService() {
         )
         for (area in areas) {
             val pane = object : View(this) {
+                // A pane shows nothing. Saying so lets Android leave it out when it puts the screen together,
+                // instead of blending a full sheet of clear pixels over the map on every frame the map draws.
+                init { setWillNotDraw(true) }
+                override fun onAttachedToWindow() { super.onAttachedToWindow(); parent?.requestTransparentRegion(this) }
                 override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
                     val target = MainActivity.current?.window?.decorView ?: return false
                     val copy = android.view.MotionEvent.obtain(event)
@@ -190,6 +194,17 @@ class ShellService : AccessibilityService() {
         if (on) pill?.visibility = View.GONE
     }
 
+    /**
+     * Where the framed app's window really is on the screen, or null if that cannot be told. Only the
+     * list of windows and which app each belongs to is looked at, never what an app is showing.
+     */
+    fun framedBounds(): com.ct200h.launcher.launch.Frame? = runCatching {
+        val pkg = framed ?: return null
+        val window = windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName?.toString() == pkg } ?: return null
+        val at = android.graphics.Rect().also(window::getBoundsInScreen)
+        com.ct200h.launcher.launch.Frame(at.left, at.top, at.right, at.bottom)
+    }.getOrNull()
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
@@ -217,6 +232,19 @@ class ShellService : AccessibilityService() {
      */
     private class Corners(context: Context, private val radius: Float, private val fill: Int? = null) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() }
+
+        // Only the four corners hold anything. The rest of this sheet is declared clear, so the map under
+        // it reaches the glass without being blended through a full-size layer on every frame.
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); if (fill == null) parent?.requestTransparentRegion(this) }
+        override fun gatherTransparentRegion(region: android.graphics.Region?): Boolean {
+            if (region == null || fill != null) return super.gatherTransparentRegion(region)
+            val r = kotlin.math.ceil(radius).toInt()
+            val at = IntArray(2); getLocationInWindow(at)
+            for ((x, y) in listOf(0 to 0, width - r to 0, 0 to height - r, width - r to height - r)) {
+                region.op(at[0] + x, at[1] + y, at[0] + x + r, at[1] + y + r, android.graphics.Region.Op.DIFFERENCE)
+            }
+            return true
+        }
         override fun onDraw(canvas: Canvas) {
             val p = Path().apply {
                 fillType = Path.FillType.EVEN_ODD

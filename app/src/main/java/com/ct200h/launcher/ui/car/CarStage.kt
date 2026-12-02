@@ -12,6 +12,9 @@ object CarStage {
     private var car: Car3d? = null
     private var failed = false
 
+    /** Set just before the Car screen opens behind a held picture: the car then waits for [Car3d.go] before it arrives. */
+    @Volatile var holdNext = false
+
     /** The car, building it now if it has not been built. Null if this screen cannot draw it. */
     fun car(context: Context, files: Car3d.Files? = null): Car3d? {
         if (failed) return null
