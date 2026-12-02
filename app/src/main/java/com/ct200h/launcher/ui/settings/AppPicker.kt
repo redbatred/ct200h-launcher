@@ -45,6 +45,7 @@ fun AppPicker(
     BackHandler(onBack = onDismiss)
     Column(
         Modifier.fillMaxSize()
+            .background(Palette.Background)
             .clip(RoundedCornerShape(u(2f)))
             .background(Palette.Card)
             .plainClick("Picker", {})

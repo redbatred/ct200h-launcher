@@ -38,11 +38,21 @@ class ShellService : AccessibilityService() {
          * Lays a picture of what the home screen is about to show over the frame, hiding the framed app
          * with exactly what will replace it; or, with null, takes that picture away again.
          */
-        fun cover(picture: android.graphics.Bitmap?) {
-            val lid = instance?.cover ?: return
+        /** Shows [picture] over everything, or takes it away. [shown] runs once the picture has reached the glass. */
+        fun cover(picture: android.graphics.Bitmap?, shown: (() -> Unit)? = null) {
+            val lid = instance?.cover
+            if (lid == null) { shown?.invoke(); return }
             if (picture != null) lid.setImageBitmap(picture)
             lid.visibility = if (picture != null) View.VISIBLE else View.GONE
             if (picture == null) lid.setImageDrawable(null)
+            if (shown == null) return
+            var done = false
+            val once = Runnable { if (!done) { done = true; shown() } }
+            if (android.os.Build.VERSION.SDK_INT >= 29 && lid.isAttachedToWindow) {
+                lid.viewTreeObserver.registerFrameCommitCallback { lid.post(once) }
+                lid.invalidate()
+                lid.postDelayed(once, 120)
+            } else lid.postDelayed(once, 50)
         }
     }
 

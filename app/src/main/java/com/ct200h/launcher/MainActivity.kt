@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
     private fun syncNav() {
         if (!appLauncher.windowsAllowed()) return
         val nav = settings.slots[Slot.NAV] ?: GOOGLE_MAPS
-        val want = screen == Screen.HOME && !panelOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
+        val want = screen == Screen.HOME && !panelOpen && !wifiOpen && pendingPick == null && introDone && settings.setupDone && nav in installed()
         // corners and touch panes are on for exactly as long as the map belongs on screen
         ShellService.framed = nav
         ShellService.adorn(want)
@@ -160,13 +160,29 @@ class MainActivity : ComponentActivity() {
         android.view.Choreographer.getInstance().postFrameCallback { afterFrames(count - 1, then) }
     }
 
+    /**
+     * Runs [then] once what [view] shows now has actually reached the glass, instead of guessing a number
+     * of frames. On units too old to say, and if no frame comes, it falls back to waiting a few frames.
+     */
+    private fun whenShown(view: android.view.View, extra: Int = 0, then: () -> Unit) {
+        var done = false
+        val once = { if (!done) { done = true; afterFrames(extra, then) } }
+        if (android.os.Build.VERSION.SDK_INT >= 29 && view.isAttachedToWindow) {
+            view.viewTreeObserver.registerFrameCommitCallback { view.post(once) }
+            view.invalidate()
+            afterFrames(8, once)
+        } else afterFrames(3, once)
+    }
+
     /** A picture of this whole screen as it is drawn now; with [hole], the map's frame is left clear. Null if it cannot be taken. */
     private fun snapshot(hole: Boolean, then: (android.graphics.Bitmap?) -> Unit) {
         val w = window.decorView.width; val h = window.decorView.height
+        val t0 = android.os.SystemClock.uptimeMillis()
         val picture = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
         if (picture == null || w == 0) { then(null); return }
         runCatching {
             android.view.PixelCopy.request(window, picture, { result ->
+                android.util.Log.i("Switch", "picture hole=$hole copied in ${android.os.SystemClock.uptimeMillis() - t0} ms")
                 if (result != android.view.PixelCopy.SUCCESS) then(null) else {
                     if (hole) {
                         val f = com.ct200h.launcher.launch.navFrame(w, h)
@@ -179,7 +195,7 @@ class MainActivity : ComponentActivity() {
                             xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
                         })
                     }
-                    if (hole) then(picture) else solid(picture, then)
+                    if (hole) then(picture) else solid(picture) { android.util.Log.i("Switch", "picture ready in ${android.os.SystemClock.uptimeMillis() - t0} ms"); then(it) }
                 }
             }, android.os.Handler(mainLooper))
         }.onFailure { then(null) }
@@ -218,16 +234,17 @@ class MainActivity : ComponentActivity() {
      */
     private fun leaving(change: () -> Unit) {
         if (!navFront || ShellService.instance == null) { change(); return }
+        switchBegan = android.os.SystemClock.uptimeMillis()
         snapshot(hole = true) { before ->
             if (before == null) { change(); return@snapshot }
-            ShellService.cover(before)
             held = true
-            afterFrames(2) { change() }
+            ShellService.cover(before) { change() }
             // never leave the picture up if something goes wrong
             lifecycleScope.launch { kotlinx.coroutines.delay(1500); if (held) { held = false; ShellService.cover(null) } }
         }
     }
     private var held = false
+    private var switchBegan = 0L
 
     /** Makes a change that brings the map on screen: the old screen is held as a picture until the map is in front. */
     private fun arriving(change: () -> Unit) {
@@ -243,15 +260,17 @@ class MainActivity : ComponentActivity() {
     /** Called once the change has been made: swaps in the picture of the new screen and brings this screen forward. */
     private fun leaveMap() {
         fun forward() {
+            android.util.Log.i("Switch", "new screen shown ${android.os.SystemClock.uptimeMillis() - switchBegan} ms after the touch")
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             overridePendingTransition(0, 0)
             lifecycleScope.launch { kotlinx.coroutines.delay(900); held = false; ShellService.cover(null) }
         }
-        afterFrames(4) {
+        // the car has its own surface, which takes a moment longer to appear than the rest of the screen
+        whenShown(window.decorView, extra = if (screen == Screen.CAR) 3 else 1) {
             snapshot(hole = false) { after ->
                 // the new picture must be on the glass before this screen comes forward; otherwise, for one
                 // frame, the old picture's map opening shows the new screen through it
-                if (after != null && !navFront) { ShellService.cover(after); afterFrames(3) { forward() } }
+                if (after != null && !navFront) ShellService.cover(after) { forward() }
                 else forward()
             }
         }
@@ -283,6 +302,33 @@ class MainActivity : ComponentActivity() {
     }
     /** Only the unit's owner may switch these from an app; otherwise the system's own screen opens. */
     @Suppress("DEPRECATION")
+    private val wifiNets by lazy { com.ct200h.launcher.status.WifiNetworks(this) }
+    private var wifiOpen by mutableStateOf(false)
+    private var wifiList by mutableStateOf<List<com.ct200h.launcher.status.Network>>(emptyList())
+    private var wifiMessage by mutableStateOf<String?>(null)
+    private var joining: Pair<String, Long>? = null
+
+    /** Joins a network from the chooser and says how it went on the chooser's second line. */
+    private fun joinWifi(name: String, password: String?) {
+        if (wifiNets.join(name, password)) { wifiMessage = "Joining $name"; joining = name to android.os.SystemClock.uptimeMillis() }
+        else { wifiMessage = "Could not join $name"; joining = null }
+    }
+
+    /** Keeps the chooser's list fresh while it is open, and settles the "Joining" line. */
+    private suspend fun watchWifi() {
+        var round = 0
+        while (wifiOpen) {
+            if (round++ % 5 == 0) wifiNets.scan()
+            readRadios()
+            wifiList = wifiNets.list()
+            joining?.let { (name, since) ->
+                if (wifiList.any { it.connected && it.name == name }) { wifiMessage = null; joining = null }
+                else if (android.os.SystemClock.uptimeMillis() - since > 20_000) { wifiMessage = "Could not join $name. Check the password."; joining = null }
+            }
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+
     private fun toggleWifi() {
         val done = isOwner && runCatching { wifi.setWifiEnabled(!wifiOn) }.getOrDefault(false)
         if (!done) appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
@@ -404,7 +450,7 @@ class MainActivity : ComponentActivity() {
             }
             androidx.compose.runtime.LaunchedEffect(Unit) { readVolume() }
             // after any change of screen, or any touch that brought this screen forward, settle the map
-            androidx.compose.runtime.LaunchedEffect(screen, panelOpen, pendingPick, introDone, settingsLoaded, resumes) {
+            androidx.compose.runtime.LaunchedEffect(screen, panelOpen, wifiOpen, pendingPick, introDone, settingsLoaded, resumes) {
                 syncNav()
             }
             // get the icons ready as soon as the list of apps is known
@@ -491,6 +537,14 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                        if (wifiOpen) {
+                            androidx.compose.runtime.LaunchedEffect(Unit) { watchWifi() }
+                            com.ct200h.launcher.ui.settings.WifiPicker(
+                                networks = wifiList, wifiOn = wifiOn, message = wifiMessage,
+                                onJoin = ::joinWifi,
+                                onDismiss = { if (screen == Screen.HOME) arriving { wifiOpen = false } else wifiOpen = false },
+                            )
+                        }
                         pendingPick?.let { slot ->
                             AppPicker(
                                 title = pickerTitle(slot),
@@ -519,12 +573,15 @@ class MainActivity : ComponentActivity() {
                             shortcuts = listOf(
                                 com.ct200h.launcher.ui.Shortcut(if (wifiOn) "Wi-Fi on" else "Wi-Fi off", keepOpen = isOwner) { toggleWifi() },
                                 com.ct200h.launcher.ui.Shortcut(if (bluetoothOn) "Bluetooth on" else "Bluetooth off", keepOpen = isOwner) { toggleBluetooth() },
-                                com.ct200h.launcher.ui.Shortcut("Networks") { appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS) },
+                                com.ct200h.launcher.ui.Shortcut("Networks") {
+                                    // in owner mode the launcher lists and joins networks itself; otherwise Android's screen does
+                                    if (isOwner) { wifiMessage = null; wifiOpen = true } else appLauncher.openSystem(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                                },
                                 com.ct200h.launcher.ui.Shortcut("Sound") { appLauncher.openSystem(android.provider.Settings.ACTION_SOUND_SETTINGS) },
                                 com.ct200h.launcher.ui.Shortcut("Display") { appLauncher.openSystem(android.provider.Settings.ACTION_DISPLAY_SETTINGS) },
-                                com.ct200h.launcher.ui.Shortcut("Auto brightness") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
+                                com.ct200h.launcher.ui.Shortcut("Auto dim") { handBrightness = null; window.attributes = window.attributes.apply { screenBrightness = -1f } },
                             ) + if (isOwner) listOf(com.ct200h.launcher.ui.Shortcut("Android bars") { releaseTheBars() }) else emptyList(),
-                            onClose = { if (screen == Screen.HOME) arriving { panelOpen = false } else panelOpen = false },
+                            onClose = { if (screen == Screen.HOME && !wifiOpen) arriving { panelOpen = false } else panelOpen = false },
                             recent = recentApps.map { pkg -> com.ct200h.launcher.ui.Shortcut(appsRepo.label(pkg) ?: pkg) { openApp(pkg) } },
                             notes = notesNow.map { n ->
                                 com.ct200h.launcher.ui.Shortcut(listOf(appsRepo.label(n.pkg) ?: "", n.title, n.text).filter { it.isNotBlank() }.joinToString("   ")) {
@@ -679,7 +736,7 @@ class MainActivity : ComponentActivity() {
         if (isTopResumedActivity) {
             navFront = false; resumes++
             // this screen is in front now; give it a moment to be shown before the picture over it goes
-            lifecycleScope.launch { kotlinx.coroutines.delay(120); held = false; ShellService.cover(null) }
+            whenShown(window.decorView, extra = 2) { held = false; ShellService.cover(null) }
         }
     }
 

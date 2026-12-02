@@ -141,3 +141,20 @@ the same two commands with 0 in place of 1.
 
 To make Maps dark to match: in Google Maps tap your profile picture, then Settings, Theme,
 and choose "Always in dark theme". This is a setting inside Maps and has to be done there.
+
+## Making it as fast as the unit allows (recommended)
+
+Android normally works out the fast version of an app slowly, over days of use. This command does it
+all at once. Run it after installing, and again after every update:
+
+```
+adb shell cmd package compile -m speed -f com.ct200h.launcher
+```
+
+It takes under a minute and changes nothing else on the unit.
+
+## Wi-Fi networks
+
+With the owner step above done, "Networks" in the pull-down panel opens the launcher's own list. A saved
+or open network joins on a touch; one that needs a password asks for it under its name. Without the
+owner step the same button opens Android's Wi-Fi screen instead.
