@@ -7,3 +7,4 @@ keystore.properties
 .DS_Store
 .kotlin/
 *.apk
+*.jks

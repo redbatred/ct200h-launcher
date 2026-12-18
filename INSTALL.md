@@ -1,6 +1,6 @@
 # Installing the CT200h home screen
 
-The file to install is `dist/CT200h-1.0.apk`.
+The file to install is the signed release APK from `./gradlew assembleRelease`. This guide calls it `CT200h-1.0.apk`.
 
 ## Before install day
 
@@ -69,7 +69,7 @@ If the home screen ever ends by itself while it is showing (a fault, or the unit
 
 ## Keep this safe
 
-The signing key is at `~/keys/ct200h.keystore`, with its password in `~/keys/ct200h-keystore.properties`. Updates must be signed with the same key. If the key is lost, a new version has to be installed fresh and set up again.
+Updates must be signed with the same key as the first install, so keep the keystore and its `keystore.properties` file somewhere safe and out of the repository. If the key is lost, a new version has to be installed fresh and set up again.
 
 ## Keeping Android's own bars away (recommended)
 
